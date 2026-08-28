@@ -1,0 +1,1436 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Gestão Orus</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="overlay-carregando" class="overlay-carregando oculto">
+    <div class="spinner"></div>
+    <p>Carregando seus dados...</p>
+  </div>
+
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-logo">
+      <div class="logo-icone">O</div>
+      <span>Gestão Orus</span>
+    </div>
+    <nav class="nav">
+      <button class="nav-item ativa" data-aba="dashboard">
+        <span class="nav-icone">
+          <svg viewBox="0 0 24 24"><path d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"/></svg>
+        </span> Dashboard
+      </button>
+      <button class="nav-item" data-aba="negocios">
+        <span class="nav-icone">
+          <svg viewBox="0 0 24 24"><path d="M20 6h-4V4c0-1.11-.89-2-2-2h-4c-1.11 0-2 .89-2 2v2H4c-1.11 0-1.99.89-1.99 2L2 19c0 1.11.89 2 2 2h16c1.11 0 2-.89 2-2V8c0-1.11-.89-2-2-2zm-6 0h-4V4h4v2z"/></svg>
+        </span> Negócios
+      </button>
+      <button class="nav-item" data-aba="financeiro">
+        <span class="nav-icone">
+          <svg viewBox="0 0 24 24"><path d="M11.8 10.9c-2.27-.59-3-1.2-3-2.15 0-1.09 1.01-1.85 2.7-1.85 1.78 0 2.44.85 2.5 2.1h2.21c-.07-1.72-1.12-3.3-3.21-3.81V3h-3v2.16c-1.94.42-3.5 1.68-3.5 3.61 0 2.31 1.91 3.46 4.7 4.13 2.5.6 3 1.48 3 2.41 0 .69-.49 1.79-2.7 1.79-2.06 0-2.87-.92-2.98-2.1h-2.2c.12 2.19 1.76 3.42 3.68 3.83V21h3v-2.15c1.95-.37 3.5-1.5 3.5-3.55 0-2.84-2.43-3.81-4.7-4.4z"/></svg>
+        </span> Financeiro
+      </button>
+      <button class="nav-item" data-aba="funcionarios">
+        <span class="nav-icone">
+          <svg viewBox="0 0 24 24"><path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5s-3 1.34-3 3 1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/></svg>
+        </span> Funcionários
+      </button>
+      <button class="nav-item" data-aba="veiculos">
+        <span class="nav-icone">
+          <svg viewBox="0 0 24 24"><path d="M18.92 6.01C18.72 5.42 18.16 5 17.5 5h-11c-.66 0-1.21.42-1.42 1.01L3 12v8c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h12v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-8l-2.08-5.99zM6.5 16c-.83 0-1.5-.67-1.5-1.5S5.67 13 6.5 13s1.5.67 1.5 1.5S7.33 16 6.5 16zm11 0c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zM5 11l1.5-4.5h11L19 11H5z"/></svg>
+        </span> Veículos
+      </button>
+      <button class="nav-item" data-aba="reunioes">
+        <span class="nav-icone">
+          <svg viewBox="0 0 24 24"><path d="M17 12h-5v5h5v-5zM16 1v2H8V1H6v2H5c-1.11 0-1.99.9-1.99 2L3 19c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2h-1V1h-2zm3 18H5V8h14v11z"/></svg>
+        </span> Reuniões
+      </button>
+      <button class="nav-item" data-aba="investimentos">
+        <span class="nav-icone">
+          <svg viewBox="0 0 24 24"><path d="M16 6l2.29 2.29-4.88 4.88-4-4L2 16.59 3.41 18l6-6 4 4 6.3-6.29L22 12V6z"/></svg>
+        </span> Investimentos
+      </button>
+      <button class="nav-item" data-aba="contatos">
+        <span class="nav-icone">
+          <svg viewBox="0 0 24 24"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>
+        </span> Contatos
+      </button>
+      <button class="nav-item" data-aba="mapa">
+        <span class="nav-icone">
+          <svg viewBox="0 0 24 24"><path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92s2.92-1.31 2.92-2.92-1.31-2.92-2.92-2.92z"/></svg>
+        </span> Mapa
+      </button>
+      <button class="nav-item" data-aba="assistente">
+        <span class="nav-icone">
+          <svg viewBox="0 0 24 24"><path d="M12 2a2 2 0 0 1 2 2c0 .74-.4 1.39-1 1.73V7h3a4 4 0 0 1 4 4v1h1a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-1v1a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4v-1H3a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1h1v-1a4 4 0 0 1 4-4h3V5.73A2 2 0 0 1 12 2zm-2.5 9a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm5 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z"/></svg>
+        </span> Assistente IA
+      </button>
+      <button class="nav-item" data-aba="historico">
+        <span class="nav-icone">
+          <svg viewBox="0 0 24 24"><path d="M13 3c-4.97 0-9 4.03-9 9H1l3.89 3.89.07.14L8 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42C8.27 19.99 10.51 21 13 21c4.97 0 9-4.03 9-9s-4.03-9-9-9zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z"/></svg>
+        </span> Histórico
+      </button>
+      <button class="nav-item" data-aba="configuracoes">
+        <span class="nav-icone">
+          <svg viewBox="0 0 24 24"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>
+        </span> Configurações
+      </button>
+    </nav>
+    <div class="sidebar-footer">
+      <div class="usuario-info">
+        <div class="avatar" id="avatar-nome">U</div>
+        <div>
+          <div class="usuario-nome" id="usuario-nome">—</div>
+          <div class="usuario-user" id="usuario-user">@usuario</div>
+        </div>
+      </div>
+      <button class="btn btn-sair" id="btn-sair">Sair</button>
+    </div>
+  </aside>
+
+  <main class="conteudo">
+    <!-- ============================ DASHBOARD ============================ -->
+    <section id="aba-dashboard" class="aba ativa">
+      <header class="aba-header">
+        <h2>Dashboard</h2>
+        <p>Visão geral dos seus negócios e finanças</p>
+      </header>
+
+      <div class="cartoes">
+        <div class="cartao receitas">
+          <div class="cartao-rotulo">Receitas</div>
+          <div class="cartao-valor" id="dash-receitas">R$ 0,00</div>
+        </div>
+        <div class="cartao despesas">
+          <div class="cartao-rotulo">Despesas</div>
+          <div class="cartao-valor" id="dash-despesas">R$ 0,00</div>
+        </div>
+        <div class="cartao saldo">
+          <div class="cartao-rotulo">Saldo</div>
+          <div class="cartao-valor" id="dash-saldo">R$ 0,00</div>
+        </div>
+        <div class="cartao negocios">
+          <div class="cartao-rotulo">Negócios ativos</div>
+          <div class="cartao-valor" id="dash-negocios">0</div>
+        </div>
+        <div class="cartao funcionariosdash">
+          <div class="cartao-rotulo">Funcionários</div>
+          <div class="cartao-valor" id="dash-funcionarios">0</div>
+          <div class="cartao-sub" id="dash-folha">Folha: R$ 0,00</div>
+        </div>
+      </div>
+
+      <div class="painel">
+        <h3>Visão geral em gráficos</h3>
+        <div class="grade-graficos">
+          <div class="grafico-caixa">
+            <h4>Despesas por categoria</h4>
+            <div class="donut-wrap" id="wrap-donut">
+              <div class="donut" id="grafico-donut"></div>
+              <ul class="donut-legenda" id="donut-legenda"></ul>
+            </div>
+          </div>
+          <div class="grafico-caixa">
+            <h4>Evolução mensal (12 meses)</h4>
+            <div id="grafico-linha"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="painel oculto" id="painel-metas-dash">
+        <div class="painel-titulo">
+          <h3>Metas do mês</h3>
+        </div>
+        <div id="dash-metas" class="desempenho-lista"></div>
+      </div>
+
+      <div class="painel">
+        <h3>Desempenho por negócio</h3>
+        <div class="tabela-wrapper">
+          <table class="tabela">
+            <thead>
+              <tr><th>Negócio</th><th>Tipo</th><th>Receitas</th><th>Despesas</th><th>Resultado</th></tr>
+            </thead>
+            <tbody id="dash-tabela-negocios"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="painel">
+        <h3>Resumo por categoria</h3>
+        <div class="tabela-wrapper">
+          <table class="tabela">
+            <thead>
+              <tr><th>Categoria</th><th>Tipo</th><th>Valor</th></tr>
+            </thead>
+            <tbody id="dash-tabela-categorias"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================ NEGÓCIOS ============================ -->
+    <section id="aba-negocios" class="aba">
+      <header class="aba-header">
+        <h2>Negócios</h2>
+        <p>Cadastre e administre seus negócios digitais e físicos</p>
+      </header>
+
+      <div class="cartoes">
+        <div class="cartao negocios">
+          <div class="cartao-rotulo">Negócios cadastrados</div>
+          <div class="cartao-valor" id="neg-total">0</div>
+          <div class="cartao-sub" id="neg-total-ativos">0 ativo(s)</div>
+        </div>
+        <div class="cartao investimento">
+          <div class="cartao-rotulo">Investimento total</div>
+          <div class="cartao-valor" id="neg-investimento">R$ 0,00</div>
+        </div>
+        <div class="cartao receitas">
+          <div class="cartao-rotulo">Receitas totais</div>
+          <div class="cartao-valor" id="neg-receitas">R$ 0,00</div>
+        </div>
+        <div class="cartao despesas">
+          <div class="cartao-rotulo">Despesas totais</div>
+          <div class="cartao-valor" id="neg-despesas">R$ 0,00</div>
+        </div>
+        <div class="cartao lucro">
+          <div class="cartao-rotulo">Lucro total</div>
+          <div class="cartao-valor" id="neg-lucro">R$ 0,00</div>
+        </div>
+      </div>
+
+      <div class="acoes-topo">
+        <button class="btn btn-primario" id="btn-novo-negocio">+ Novo negócio</button>
+        <span class="acoes-dica">Clique em um negócio para ver os detalhes completos</span>
+        <div class="caixa-busca">
+          <svg viewBox="0 0 24 24" class="icone-busca"><path d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zM9.5 14C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+          <input type="text" id="busca-negocios" placeholder="Buscar negócio...">
+        </div>
+      </div>
+
+      <div class="cartoes-negocios" id="lista-negocios"></div>
+
+      <div id="vazio-negocios" class="vazio oculto">
+        <div class="vazio-icone">&#128230;</div>
+        <p>Nenhum negócio cadastrado ainda.</p>
+        <p>Clique em <strong>+ Novo negócio</strong> para começar.</p>
+      </div>
+    </section>
+
+    <!-- ============================ FINANCEIRO ============================ -->
+    <section id="aba-financeiro" class="aba">
+      <header class="aba-header">
+        <h2>Gestão Financeira</h2>
+        <p>Controle receitas e despesas de todos os negócios</p>
+      </header>
+
+      <div class="filtros">
+        <div class="filtro">
+          <label>Período</label>
+          <select id="filtro-mes"><option value="">Todos os meses</option></select>
+        </div>
+        <div class="filtro">
+          <label>Negócio</label>
+          <select id="filtro-negocio"><option value="">Todos os negócios</option></select>
+        </div>
+        <div class="filtro">
+          <label>Tipo</label>
+          <select id="filtro-tipo">
+            <option value="">Todos</option>
+            <option value="receita">Receitas</option>
+            <option value="despesa">Despesas</option>
+          </select>
+        </div>
+        <div class="filtro filtro-busca">
+          <label>Buscar</label>
+          <div class="caixa-busca">
+            <svg viewBox="0 0 24 24" class="icone-busca"><path d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zM9.5 14C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+            <input type="text" id="busca-transacoes" placeholder="Buscar lançamento...">
+          </div>
+        </div>
+      </div>
+
+      <div class="cartoes">
+        <div class="cartao receitas">
+          <div class="cartao-rotulo">Receitas</div>
+          <div class="cartao-valor" id="fin-receitas">R$ 0,00</div>
+        </div>
+        <div class="cartao despesas">
+          <div class="cartao-rotulo">Despesas</div>
+          <div class="cartao-valor" id="fin-despesas">R$ 0,00</div>
+        </div>
+        <div class="cartao saldo">
+          <div class="cartao-rotulo">Saldo</div>
+          <div class="cartao-valor" id="fin-saldo">R$ 0,00</div>
+        </div>
+        <div class="cartao lucratividade">
+          <div class="cartao-rotulo">Lucratividade</div>
+          <div class="cartao-valor" id="fin-lucratividade">0%</div>
+        </div>
+        <div class="cartao folha">
+          <div class="cartao-rotulo">Folha salarial</div>
+          <div class="cartao-valor" id="fin-folha">R$ 0,00</div>
+          <div class="cartao-sub" id="fin-folha-qtd">0 funcionário(s)</div>
+        </div>
+        <div class="cartao resultadofolha">
+          <div class="cartao-rotulo">Resultado após folha</div>
+          <div class="cartao-valor" id="fin-resultado-folha">R$ 0,00</div>
+        </div>
+      </div>
+
+      <div class="painel">
+        <div class="painel-titulo">
+          <h3>Evolução mensal</h3>
+          <div class="legenda-grafico">
+            <span class="legenda-item"><i class="ponto-legenda receita"></i> Receitas</span>
+            <span class="legenda-item"><i class="ponto-legenda despesa"></i> Despesas</span>
+            <span class="legenda-item"><i class="ponto-legenda saldo"></i> Saldo</span>
+          </div>
+        </div>
+        <div id="grafico-mensal" class="grafico-barras">
+          <div id="grafico-vazio" class="grafico-vazio">Sem lançamentos no período para exibir o gráfico.</div>
+        </div>
+      </div>
+
+      <button class="btn btn-primario" id="btn-nova-transacao">+ Nova transação</button>
+
+      <div class="painel">
+        <div class="painel-titulo">
+          <h3>Desempenho por negócio</h3>
+        </div>
+        <div id="desempenho-negocios" class="desempenho-lista">
+          <div id="desempenho-vazio" class="grafico-vazio">Cadastre negócios para ver o desempenho.</div>
+        </div>
+      </div>
+
+      <div class="painel">
+        <h3>Lançamentos</h3>
+        <div class="tabela-wrapper">
+          <table class="tabela">
+            <thead>
+              <tr>
+                <th>Data</th><th>Tipo</th><th>Categoria</th><th>Negócio</th>
+                <th>Descrição</th><th class="alinhar-direita">Valor</th><th></th>
+              </tr>
+            </thead>
+            <tbody id="tabela-transacoes"></tbody>
+          </table>
+        </div>
+        <div id="vazio-transacoes" class="vazio oculto">
+          <div class="vazio-icone">&#128200;</div>
+          <p>Nenhuma transação encontrada.</p>
+          <p>Clique em <strong>+ Nova transação</strong> para registrar a primeira.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================ FUNCIONÁRIOS ============================ -->
+    <section id="aba-funcionarios" class="aba">
+      <header class="aba-header">
+        <h2>Funcionários</h2>
+        <p>Cadastre a equipe e registre os pontos de entrada e saída</p>
+      </header>
+
+      <div class="acao-linha">
+        <button class="btn btn-primario" id="btn-novo-funcionario">+ Novo funcionário</button>
+        <div class="caixa-busca">
+          <svg viewBox="0 0 24 24" class="icone-busca"><path d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zM9.5 14C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+          <input type="text" id="busca-funcionarios" placeholder="Buscar funcionário...">
+        </div>
+      </div>
+
+      <div class="cartoes-funcionarios" id="lista-funcionarios"></div>
+
+      <div id="vazio-funcionarios" class="vazio oculto">
+        <div class="vazio-icone">&#128101;</div>
+        <p>Nenhum funcionário cadastrado ainda.</p>
+        <p>Clique em <strong>+ Novo funcionário</strong> para começar.</p>
+      </div>
+    </section>
+
+    <!-- ============================ VEÍCULOS ============================ -->
+    <section id="aba-veiculos" class="aba">
+      <header class="aba-header">
+        <h2>Veículos</h2>
+        <p>Administre a frota da empresa — próprios ou alugados</p>
+      </header>
+
+      <div class="cartoes">
+        <div class="cartao veiculos">
+          <div class="cartao-rotulo">Veículos</div>
+          <div class="cartao-valor" id="vei-total">0</div>
+        </div>
+        <div class="cartao proprios">
+          <div class="cartao-rotulo">Próprios</div>
+          <div class="cartao-valor" id="vei-proprios">0</div>
+        </div>
+        <div class="cartao alugados">
+          <div class="cartao-rotulo">Alugados</div>
+          <div class="cartao-valor" id="vei-alugados">0</div>
+        </div>
+        <div class="cartao custofrota">
+          <div class="cartao-rotulo">Custo total/mês</div>
+          <div class="cartao-valor" id="vei-custo">R$ 0,00</div>
+        </div>
+      </div>
+
+      <div class="acao-linha">
+        <button class="btn btn-primario" id="btn-novo-veiculo">+ Novo veículo</button>
+        <div class="caixa-busca">
+          <svg viewBox="0 0 24 24" class="icone-busca"><path d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zM9.5 14C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+          <input type="text" id="busca-veiculos" placeholder="Buscar veículo...">
+        </div>
+      </div>
+
+      <div class="cartoes-veiculos" id="lista-veiculos"></div>
+
+      <div id="vazio-veiculos" class="vazio oculto">
+        <div class="vazio-icone">&#128663;</div>
+        <p>Nenhum veículo cadastrado ainda.</p>
+        <p>Clique em <strong>+ Novo veículo</strong> para começar.</p>
+      </div>
+    </section>
+
+    <!-- ============================ REUNIÕES ============================ -->
+    <section id="aba-reunioes" class="aba">
+      <header class="aba-header">
+        <h2>Reuniões</h2>
+        <p>Organize seus compromissos, horários e lembretes</p>
+      </header>
+
+      <div class="cartoes-resumo">
+        <div class="cartao reunioes">
+          <div class="cartao-rotulo">Total de reuniões</div>
+          <div class="cartao-valor" id="reu-total">0</div>
+        </div>
+        <div class="cartao reunioes">
+          <div class="cartao-rotulo">Hoje</div>
+          <div class="cartao-valor" id="reu-hoje">0</div>
+        </div>
+        <div class="cartao reunioes">
+          <div class="cartao-rotulo">Próximas</div>
+          <div class="cartao-valor" id="reu-proximas">0</div>
+        </div>
+      </div>
+
+      <div class="acao-linha">
+        <button class="btn btn-primario" id="btn-novo-reuniao">+ Nova reunião</button>
+        <div class="caixa-busca">
+          <svg viewBox="0 0 24 24" class="icone-busca"><path d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zM9.5 14C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+          <input type="text" id="busca-reunioes" placeholder="Buscar reunião, pessoa ou local...">
+        </div>
+      </div>
+
+      <div class="lista-reunioes" id="lista-reunioes"></div>
+
+      <div id="vazio-reunioes" class="vazio oculto">
+        <div class="vazio-icone">&#128197;</div>
+        <p>Nenhuma reunião agendada ainda.</p>
+        <p>Clique em <strong>+ Nova reunião</strong> para começar.</p>
+      </div>
+    </section>
+
+    <!-- ============================ INVESTIMENTOS ============================ -->
+    <section id="aba-investimentos" class="aba">
+      <header class="aba-header">
+        <h2>Investimentos</h2>
+        <p>Acompanhe suas aplicações, rentabilidade e carteira</p>
+      </header>
+
+      <div class="cartoes">
+        <div class="cartao invest-total">
+          <div class="cartao-rotulo">Total investido</div>
+          <div class="cartao-valor" id="inv-investido">R$ 0,00</div>
+        </div>
+        <div class="cartao saldo">
+          <div class="cartao-rotulo">Valor atual</div>
+          <div class="cartao-valor" id="inv-atual">R$ 0,00</div>
+        </div>
+        <div class="cartao lucro">
+          <div class="cartao-rotulo">Rentabilidade</div>
+          <div class="cartao-valor" id="inv-rentabilidade">R$ 0,00</div>
+          <div class="cartao-sub" id="inv-rentabilidade-pct">0%</div>
+        </div>
+        <div class="cartao negocios">
+          <div class="cartao-rotulo">Investimentos ativos</div>
+          <div class="cartao-valor" id="inv-ativos">0</div>
+        </div>
+      </div>
+
+      <div class="acao-linha">
+        <button class="btn btn-primario" id="btn-novo-investimento">+ Novo investimento</button>
+        <div class="caixa-busca">
+          <svg viewBox="0 0 24 24" class="icone-busca"><path d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zM9.5 14C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+          <input type="text" id="busca-investimentos" placeholder="Buscar investimento...">
+        </div>
+      </div>
+
+      <div class="lista-investimentos" id="lista-investimentos"></div>
+
+      <div id="vazio-investimentos" class="vazio oculto">
+        <div class="vazio-icone">&#128200;</div>
+        <p>Nenhum investimento cadastrado ainda.</p>
+        <p>Clique em <strong>+ Novo investimento</strong> para começar.</p>
+      </div>
+    </section>
+
+    <!-- ============================ CONTATOS ============================ -->
+    <section id="aba-contatos" class="aba">
+      <header class="aba-header">
+        <h2>Contatos &amp; Networking</h2>
+        <p>Sua rede de contatos — clientes, parceiros, fornecedores e conexões</p>
+      </header>
+
+      <div class="cartoes">
+        <div class="cartao negocios">
+          <div class="cartao-rotulo">Total de contatos</div>
+          <div class="cartao-valor" id="con-total">0</div>
+        </div>
+        <div class="cartao receitas">
+          <div class="cartao-rotulo">Parceiros</div>
+          <div class="cartao-valor" id="con-parceiros">0</div>
+        </div>
+        <div class="cartao despesas">
+          <div class="cartao-rotulo">Clientes</div>
+          <div class="cartao-valor" id="con-clientes">0</div>
+        </div>
+        <div class="cartao folha">
+          <div class="cartao-rotulo">Fornecedores</div>
+          <div class="cartao-valor" id="con-fornecedores">0</div>
+        </div>
+      </div>
+
+      <div class="acao-linha">
+        <button class="btn btn-primario" id="btn-novo-contato">+ Novo contato</button>
+        <div class="caixa-busca">
+          <svg viewBox="0 0 24 24" class="icone-busca"><path d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zM9.5 14C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+          <input type="text" id="busca-contatos" placeholder="Buscar por nome, empresa ou cidade...">
+        </div>
+        <div class="filtro">
+          <select id="filtro-relacao">
+            <option value="">Todas as relações</option>
+            <option value="Cliente">Cliente</option>
+            <option value="Fornecedor">Fornecedor</option>
+            <option value="Parceiro">Parceiro</option>
+            <option value="Investidor">Investidor</option>
+            <option value="Mentor">Mentor</option>
+            <option value="Indicação">Indicação</option>
+            <option value="Outro">Outro</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="lista-contatos" id="lista-contatos"></div>
+
+      <div id="vazio-contatos" class="vazio oculto">
+        <div class="vazio-icone">&#129309;</div>
+        <p>Nenhum contato cadastrado ainda.</p>
+        <p>Clique em <strong>+ Novo contato</strong> para começar sua rede.</p>
+      </div>
+    </section>
+
+    <!-- ============================ MAPA MENTAL ============================ -->
+    <section id="aba-mapa" class="aba">
+      <header class="aba-header">
+        <h2>Mapa da Rede</h2>
+        <p>Tudo o que está conectado a você — arraste os nós, use o scroll para zoom e clique para ver detalhes</p>
+      </header>
+
+      <div class="mapa-toolbar">
+        <div class="mapa-filtros">
+          <label class="mapa-filtro"><input type="checkbox" id="chk-map-negocios" checked><span class="cor-dot dot-digital"></span> Negócios</label>
+          <label class="mapa-filtro"><input type="checkbox" id="chk-map-contatos" checked><span class="cor-dot dot-contato"></span> Contatos</label>
+          <label class="mapa-filtro"><input type="checkbox" id="chk-map-investimentos" checked><span class="cor-dot dot-investimento"></span> Investimentos</label>
+          <label class="mapa-filtro"><input type="checkbox" id="chk-map-funcionarios" checked><span class="cor-dot dot-funcionario"></span> Funcionários</label>
+          <label class="mapa-filtro"><input type="checkbox" id="chk-map-veiculos" checked><span class="cor-dot dot-veiculo"></span> Veículos</label>
+        </div>
+        <div class="caixa-busca mapa-busca">
+          <svg viewBox="0 0 24 24" class="icone-busca"><path d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zM9.5 14C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+          <input type="text" id="busca-mapa" placeholder="Buscar no mapa... (Esc limpa)">
+          <span class="mapa-busca-info oculto" id="mapa-busca-info"></span>
+        </div>
+        <button class="btn btn-secundario" id="btn-mapa-reorganizar">Reorganizar</button>
+        <button class="btn btn-secundario" id="btn-mapa-exportar">Exportar PNG</button>
+        <button class="btn btn-primario" id="btn-novo-vinculo">+ Vincular entidades</button>
+      </div>
+
+      <div class="painel painel-mapa">
+        <canvas id="mapa-canvas"></canvas>
+        <div id="mapa-vazio" class="grafico-vazio oculto">Cadastre negócios, contatos ou investimentos para montar o mapa.</div>
+        <div id="mapa-legenda" class="mapa-legenda">
+          <span><i class="cor-dot dot-eu"></i> Você (centro)</span>
+          <span><i class="cor-dot dot-digital"></i> Negócio digital</span>
+          <span><i class="cor-dot dot-fisico"></i> Negócio físico</span>
+          <span><i class="cor-dot dot-contato"></i> Contato</span>
+          <span><i class="cor-dot dot-investimento"></i> Investimento</span>
+          <span><i class="cor-dot dot-funcionario"></i> Funcionário</span>
+          <span><i class="cor-dot dot-veiculo"></i> Veículo</span>
+          <span class="legenda-tamanho">&#9679; Tamanho = faturamento / valor investido</span>
+        </div>
+        <div id="mapa-info" class="mapa-info oculto"></div>
+      </div>
+
+      <div class="painel">
+        <div class="painel-titulo">
+          <h3>Contratos e valores da rede</h3>
+          <button class="btn btn-secundario" id="btn-novo-vinculo-tabela">+ Vincular entidades</button>
+        </div>
+        <div class="tabela-wrapper">
+          <table class="tabela">
+            <thead>
+              <tr>
+                <th>De (A)</th><th>Relação</th><th>Para (B)</th>
+                <th class="alinhar-direita">Valor/mês</th><th class="alinhar-direita">Entrou no mês</th>
+                <th>Status</th><th>Observações</th><th></th>
+              </tr>
+            </thead>
+            <tbody id="tabela-vinculos"></tbody>
+            <tfoot>
+              <tr class="vin-total-linha">
+                <td colspan="4"><strong>Total movimentado na rede</strong></td>
+                <td class="alinhar-direita"><strong id="vinculos-total">R$ 0,00</strong></td>
+                <td colspan="3"></td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+        <div id="vazio-vinculos" class="vazio oculto">
+          <div class="vazio-icone">&#128274;</div>
+          <p>Nenhum vínculo criado ainda.</p>
+          <p>Clique em <strong>+ Vincular entidades</strong> para conectar empresas, contatos e investimentos.</p>
+        </div>
+      </div>
+
+      <div class="painel">
+        <div class="painel-titulo">
+          <h3>Estatísticas da rede</h3>
+        </div>
+
+        <div class="cartoes-resumo">
+          <div class="cartao reunioes">
+            <div class="cartao-rotulo">Vínculos na rede</div>
+            <div class="cartao-valor" id="rede-qtd-vinculos">0</div>
+          </div>
+          <div class="cartao invest-total">
+            <div class="cartao-rotulo">Total em contratos</div>
+            <div class="cartao-valor" id="rede-total-contratos">R$ 0,00</div>
+          </div>
+          <div class="cartao receitas">
+            <div class="cartao-rotulo">Contato mais valioso</div>
+            <div class="cartao-valor cartao-valor-nome" id="rede-top-contato">&mdash;</div>
+            <div class="cartao-sub" id="rede-top-contato-valor"></div>
+          </div>
+          <div class="cartao despesas">
+            <div class="cartao-rotulo">Mais conectado</div>
+            <div class="cartao-valor cartao-valor-nome" id="rede-top-conectado">&mdash;</div>
+            <div class="cartao-sub" id="rede-top-conectado-qtd"></div>
+          </div>
+        </div>
+
+        <div class="rede-orfaos" id="bloco-orfaos">
+          <div class="rotulo">Fora da rede (sem nenhuma conexão)</div>
+          <div id="lista-orfaos"></div>
+          <p class="rede-orfaos-dica">Vincule essas entidades para integrá-las ao mapa da rede.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================ ASSISTENTE IA ============================ -->
+    <section id="aba-assistente" class="aba">
+      <header class="aba-header">
+        <h2>Assistente IA</h2>
+        <p>Análise automática dos seus dados + respostas na hora, tudo processado localmente</p>
+      </header>
+
+      <div class="painel">
+        <div class="painel-titulo">
+          <h3>Análise inteligente</h3>
+          <button class="btn btn-secundario" id="btn-recarregar-insights">&#8635; Analisar de novo</button>
+        </div>
+        <div id="lista-insights" class="lista-insights"></div>
+      </div>
+
+      <div class="painel">
+        <h3>Converse com o assistente</h3>
+        <div class="chat" id="chat-mensagens"></div>
+        <form id="form-chat" class="chat-form">
+          <input type="text" id="chat-input" placeholder="Ex.: quanto faturei esse mês? quem é meu melhor cliente?" autocomplete="off">
+          <button type="submit" class="btn btn-primario">Enviar</button>
+        </form>
+        <div class="chat-sugestoes">
+          <button class="btn btn-secundario chat-sugestao">Quanto faturei esse mês?</button>
+          <button class="btn btn-secundario chat-sugestao">Qual meu saldo?</button>
+          <button class="btn btn-secundario chat-sugestao">Quem é meu melhor cliente?</button>
+          <button class="btn btn-secundario chat-sugestao">Como estão as metas?</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================ HISTÓRICO ============================ -->
+    <section id="aba-historico" class="aba">
+      <header class="aba-header">
+        <h2>Histórico</h2>
+        <p>Registro completo de todas as movimentações do sistema</p>
+      </header>
+
+      <div class="cartoes">
+        <div class="cartao negocios">
+          <div class="cartao-rotulo">Registros totais</div>
+          <div class="cartao-valor" id="log-total">0</div>
+        </div>
+        <div class="cartao saldo">
+          <div class="cartao-rotulo">Exibindo</div>
+          <div class="cartao-valor" id="log-exibidos">0</div>
+        </div>
+      </div>
+
+      <div class="filtros">
+        <div class="filtro">
+          <label>Categoria</label>
+          <select id="filtro-log-entidade">
+            <option value="">Todas as categorias</option>
+            <option value="sessão">Sessões (login/saída)</option>
+            <option value="negócio">Negócios</option>
+            <option value="transação">Transações</option>
+            <option value="funcionário">Funcionários</option>
+            <option value="ponto">Pontos</option>
+            <option value="veículo">Veículos</option>
+            <option value="reunião">Reuniões</option>
+            <option value="investimento">Investimentos</option>
+            <option value="contato">Contatos</option>
+            <option value="vínculo">Vínculos</option>
+            <option value="conta">Conta</option>
+          </select>
+        </div>
+        <div class="filtro filtro-busca">
+          <label>Buscar</label>
+          <div class="caixa-busca">
+            <svg viewBox="0 0 24 24" class="icone-busca"><path d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zM9.5 14C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+            <input type="text" id="busca-logs" placeholder="Buscar no histórico...">
+          </div>
+        </div>
+        <div class="filtro">
+          <label>&nbsp;</label>
+          <button class="btn btn-secundario btn-full" id="btn-atualizar-logs">&#8635; Atualizar</button>
+        </div>
+      </div>
+
+      <div class="painel">
+        <h3>Movimentações recentes</h3>
+        <div class="tabela-wrapper">
+          <table class="tabela">
+            <thead>
+              <tr><th>Quando</th><th>Ação</th><th>Categoria</th><th>Nome</th><th>Detalhes</th></tr>
+            </thead>
+            <tbody id="tabela-logs"></tbody>
+          </table>
+        </div>
+        <div id="vazio-logs" class="vazio oculto">
+          <div class="vazio-icone">&#128220;</div>
+          <p>Nenhuma movimentação encontrada.</p>
+          <p>As ações do sistema aparecerão aqui automaticamente.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================ CONFIGURAÇÕES ============================ -->
+    <section id="aba-configuracoes" class="aba">
+      <header class="aba-header">
+        <h2>Configurações</h2>
+        <p>Personalize a aparência do sistema</p>
+      </header>
+
+      <div class="painel">
+        <h3>Aparência</h3>
+        <div class="config-linha">
+          <div class="config-info">
+            <div class="config-titulo">Tema escuro</div>
+            <div class="config-desc">Alterna a interface entre o tema claro e o escuro. A preferência é salva automaticamente.</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="chk-tema-escuro">
+            <span class="slider"></span>
+          </label>
+        </div>
+      </div>
+
+      <div class="painel">
+        <h3>Segurança</h3>
+        <form id="form-senha" autocomplete="off">
+          <div class="campo">
+            <label>Senha atual</label>
+            <input type="password" id="sen-atual" placeholder="Sua senha atual" required>
+          </div>
+          <div class="campos-duplos">
+            <div class="campo">
+              <label>Nova senha (mínimo 6 caracteres)</label>
+              <input type="password" id="sen-nova" minlength="6" placeholder="Nova senha" required>
+            </div>
+            <div class="campo">
+              <label>Confirmar nova senha</label>
+              <input type="password" id="sen-confirmar" placeholder="Repita a nova senha" required>
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primario">Alterar senha</button>
+        </form>
+      </div>
+
+      <div class="painel">
+        <h3>Dados e Backup</h3>
+        <div class="config-linha">
+          <div class="config-info">
+            <div class="config-titulo">Backup completo</div>
+            <div class="config-desc">Baixa todos os seus dados (negócios, transações, contatos, investimentos, vínculos...) em um arquivo JSON.</div>
+          </div>
+          <button class="btn btn-primario" id="btn-backup-json">Baixar backup</button>
+        </div>
+        <div class="config-linha">
+          <div class="config-info">
+            <div class="config-titulo">Exportar transações</div>
+            <div class="config-desc">Gera planilha CSV de todas as receitas e despesas, abrível no Excel.</div>
+          </div>
+          <button class="btn btn-secundario" id="btn-export-csv">Exportar CSV</button>
+        </div>
+        <div class="config-linha">
+          <div class="config-info">
+            <div class="config-titulo">Restaurar backup</div>
+            <div class="config-desc">Substitui TODOS os seus dados atuais pelos do arquivo de backup. Esta ação não pode ser desfeita.</div>
+          </div>
+          <button class="btn btn-perigo" id="btn-restaurar-backup">Restaurar...</button>
+          <input type="file" id="input-restaurar" accept=".json,application/json" class="oculto">
+        </div>
+      </div>
+
+      <div class="painel">
+        <h3>Sobre</h3>
+        <div class="config-info">
+          <div class="config-titulo">Gestão Orus</div>
+          <div class="config-desc">Versão 1.0 &middot; Sistema local &middot; Dados salvos em banco SQLite</div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ======================= MODAL NEGÓCIO ======================= -->
+  <div class="modal-backdrop oculto" id="modal-negocio">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="modal-negocio-titulo">Novo negócio</h3>
+        <button class="modal-fechar" data-fechar="modal-negocio">&times;</button>
+      </div>
+      <form id="form-negocio" enctype="multipart/form-data">
+        <div class="foto-preview" id="foto-preview-negocio">
+          <div class="avatar-grande">&#127970;</div>
+          <button type="button" class="btn btn-secundario btn-foto" id="btn-selecionar-logo-negocio">Escolher logo</button>
+          <input type="file" id="neg-logo" accept="image/*" class="oculto">
+          <span class="foto-nome" id="logo-nome-negocio"></span>
+        </div>
+        <div class="campo">
+          <label>Nome do negócio *</label>
+          <input type="text" id="neg-nome" placeholder="Ex.: Loja de camisetas" required>
+        </div>
+        <div class="campo">
+          <label>Tipo *</label>
+          <div class="tipo-seletor">
+            <label class="tipo-opcao">
+              <input type="radio" name="neg-tipo" value="digital" checked>
+              <span>&#128241; Digital</span>
+            </label>
+            <label class="tipo-opcao">
+              <input type="radio" name="neg-tipo" value="fisico">
+              <span>&#127963; Físico</span>
+            </label>
+          </div>
+        </div>
+        <div class="campo">
+          <label>Segmento</label>
+          <input type="text" id="neg-segmento" placeholder="Ex.: Moda, Alimentação, Serviços...">
+        </div>
+        <div class="campo" id="campo-plataforma">
+          <label>Plataforma (digital)</label>
+          <input type="text" id="neg-plataforma" placeholder="Ex.: Instagram, Shopify, Mercado Livre...">
+        </div>
+        <div class="campos-duplos" id="campo-endereco">
+          <div class="campo">
+            <label>Endereço (físico)</label>
+            <input type="text" id="neg-endereco" placeholder="Rua, número...">
+          </div>
+          <div class="campo">
+            <label>Cidade</label>
+            <input type="text" id="neg-cidade" placeholder="Cidade/UF">
+          </div>
+        </div>
+        <div class="campos-duplos">
+          <div class="campo">
+            <label>CNPJ / CPF</label>
+            <input type="text" id="neg-cnpj" placeholder="Ex.: 00.000.000/0001-00">
+          </div>
+          <div class="campo">
+            <label>Data de início</label>
+            <input type="date" id="neg-data-inicio">
+          </div>
+        </div>
+        <div class="campos-duplos">
+          <div class="campo">
+            <label>E-mail</label>
+            <input type="text" id="neg-email" placeholder="contato@negocio.com">
+          </div>
+          <div class="campo">
+            <label>Telefone / WhatsApp</label>
+            <input type="text" id="neg-telefone" placeholder="(11) 99999-9999">
+          </div>
+        </div>
+        <div class="campos-duplos">
+          <div class="campo">
+            <label>Status</label>
+            <div class="tipo-seletor">
+              <label class="tipo-opcao">
+                <input type="radio" name="neg-status" value="ativo" checked>
+                <span>&#10003; Ativo</span>
+              </label>
+              <label class="tipo-opcao">
+                <input type="radio" name="neg-status" value="inativo">
+                <span>&#10007; Inativo</span>
+              </label>
+            </div>
+          </div>
+          <div class="campo">
+            <label>Investimento inicial (R$)</label>
+            <input type="number" id="neg-investimento" min="0" step="0.01" placeholder="0,00">
+          </div>
+        </div>
+        <div class="campo">
+          <label>Meta mensal de receita (R$)</label>
+          <input type="number" id="neg-meta" min="0" step="0.01" placeholder="Ex.: 10000">
+        </div>
+        <div class="campo">
+          <label>Descrição</label>
+          <textarea id="neg-descricao" rows="2" placeholder="Breve descrição do negócio"></textarea>
+        </div>
+        <div class="modal-acoes">
+          <button type="button" class="btn btn-secundario" data-fechar="modal-negocio">Cancelar</button>
+          <button type="submit" class="btn btn-primario">Salvar negócio</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ======================= MODAL TRANSAÇÃO ======================= -->
+  <div class="modal-backdrop oculto" id="modal-transacao">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>Nova transação</h3>
+        <button class="modal-fechar" data-fechar="modal-transacao">&times;</button>
+      </div>
+      <form id="form-transacao">
+        <div class="campo">
+          <label>Tipo *</label>
+          <div class="tipo-seletor">
+            <label class="tipo-opcao">
+              <input type="radio" name="trans-tipo" value="receita" checked>
+              <span>&#8593; Receita</span>
+            </label>
+            <label class="tipo-opcao">
+              <input type="radio" name="trans-tipo" value="despesa">
+              <span>&#8595; Despesa</span>
+            </label>
+          </div>
+        </div>
+        <div class="campos-duplos">
+          <div class="campo">
+            <label>Valor (R$) *</label>
+            <input type="number" id="trans-valor" min="0.01" step="0.01" placeholder="0,00" required>
+          </div>
+          <div class="campo">
+            <label>Data *</label>
+            <input type="date" id="trans-data" required>
+          </div>
+        </div>
+        <div class="campo">
+          <label>Categoria *</label>
+          <select id="trans-categoria">
+            <optgroup label="Receitas">
+              <option>Vendas</option>
+              <option>Serviços</option>
+              <option>Assinaturas</option>
+              <option>Comissões</option>
+              <option>Outras receitas</option>
+            </optgroup>
+            <optgroup label="Despesas">
+              <option>Insumos</option>
+              <option>Estoque</option>
+              <option>Marketing</option>
+              <option>Fretes</option>
+              <option>Aluguel</option>
+              <option>Salários</option>
+              <option>Impostos</option>
+              <option>Outras despesas</option>
+            </optgroup>
+          </select>
+        </div>
+        <div class="campo">
+          <label>Negócio</label>
+          <select id="trans-negocio"><option value="">Geral (sem negócio vinculado)</option></select>
+        </div>
+        <div class="campo" id="campo-trans-contato">
+          <label>Cliente / Contato (quem pagou)</label>
+          <select id="trans-contato"><option value="">Não especificado</option></select>
+        </div>
+        <div class="campo">
+          <label>Descrição</label>
+          <input type="text" id="trans-descricao" placeholder="Ex.: Venda de 10 camisetas">
+        </div>
+        <div class="campo">
+          <label class="checkbox-recorrencia">
+            <input type="checkbox" id="trans-recorrente">
+            <span>&#128257; Repetir todo mês (gera as próximas 11 parcelas)</span>
+          </label>
+        </div>
+        <div class="modal-acoes">
+          <button type="button" class="btn btn-secundario" data-fechar="modal-transacao">Cancelar</button>
+          <button type="submit" class="btn btn-primario">Salvar transação</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ======================= MODAL FUNCIONÁRIO ======================= -->
+  <div class="modal-backdrop oculto" id="modal-funcionario">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>Novo funcionário</h3>
+        <button class="modal-fechar" data-fechar="modal-funcionario">&times;</button>
+      </div>
+      <form id="form-funcionario" enctype="multipart/form-data">
+        <div class="foto-preview" id="foto-preview">
+          <div class="avatar-grande">F</div>
+          <button type="button" class="btn btn-secundario btn-foto" id="btn-selecionar-foto">Escolher foto</button>
+          <input type="file" id="func-foto" accept="image/*" class="oculto">
+          <span class="foto-nome" id="foto-nome"></span>
+        </div>
+        <div class="campo">
+          <label>Nome completo *</label>
+          <input type="text" id="func-nome" placeholder="Ex.: Maria Oliveira" required>
+        </div>
+        <div class="campos-duplos">
+          <div class="campo">
+            <label>Data de nascimento</label>
+            <input type="date" id="func-nascimento">
+          </div>
+          <div class="campo">
+            <label>Data de admissão</label>
+            <input type="date" id="func-admissao">
+          </div>
+        </div>
+        <div class="campos-duplos">
+          <div class="campo">
+            <label>Função</label>
+            <input type="text" id="func-funcao" placeholder="Ex.: Vendedor, Atendente, Caixa...">
+          </div>
+          <div class="campo">
+            <label>Salário (R$)</label>
+            <input type="number" id="func-salario" min="0" step="0.01" placeholder="0,00">
+          </div>
+        </div>
+        <div class="modal-acoes">
+          <button type="button" class="btn btn-secundario" data-fechar="modal-funcionario">Cancelar</button>
+          <button type="submit" class="btn btn-primario">Salvar funcionário</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ======================= MODAL PONTOS ======================= -->
+  <div class="modal-backdrop oculto" id="modal-pontos">
+    <div class="modal modal-ampla">
+      <div class="modal-header">
+        <h3>Histórico de pontos</h3>
+        <button class="modal-fechar" data-fechar="modal-pontos">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div id="pontos-resumo" class="pontos-resumo"></div>
+        <div class="tabela-wrapper">
+          <table class="tabela">
+            <thead>
+              <tr>
+                <th>Data</th><th>Entrada</th><th>Saída</th><th class="alinhar-direita">Horas trabalhadas</th>
+              </tr>
+            </thead>
+            <tbody id="tabela-pontos"></tbody>
+          </table>
+        </div>
+        <div id="vazio-pontos" class="vazio oculto">
+          <p>Nenhum ponto registrado para este funcionário.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================= MODAL DETALHES NEGÓCIO ======================= -->
+  <div class="modal-backdrop oculto" id="modal-negocio-detalhe">
+    <div class="modal modal-negocio-detalhe">
+      <div class="modal-header">
+        <h3 id="detalhe-titulo">Detalhes do negócio</h3>
+        <button class="modal-fechar" data-fechar="modal-negocio-detalhe">&times;</button>
+      </div>
+      <div class="modal-body" id="detalhe-corpo"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast oculto"></div>
+
+  <!-- ======================= MODAL CONFIRMAR ======================= -->
+  <div class="modal-backdrop oculto" id="modal-confirmar">
+    <div class="modal modal-confirmar">
+      <div class="modal-header">
+        <h3 id="confirmar-titulo">Confirmar</h3>
+        <button class="modal-fechar" data-fechar="modal-confirmar">&times;</button>
+      </div>
+      <p class="confirmar-mensagem" id="confirmar-mensagem"></p>
+      <div class="modal-acoes">
+        <button type="button" class="btn btn-secundario" id="confirmar-cancelar">Cancelar</button>
+        <button type="button" class="btn btn-perigo" id="confirmar-ok">Confirmar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================= MODAL VEÍCULO ======================= -->
+  <div class="modal-backdrop oculto" id="modal-veiculo">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>Novo veículo</h3>
+        <button class="modal-fechar" data-fechar="modal-veiculo">&times;</button>
+      </div>
+      <form id="form-veiculo" enctype="multipart/form-data">
+        <div class="foto-preview" id="foto-preview-veiculo">
+          <div class="avatar-grande">&#128663;</div>
+          <button type="button" class="btn btn-secundario btn-foto" id="btn-selecionar-foto-veiculo">Escolher foto</button>
+          <input type="file" id="vei-foto" accept="image/*" class="oculto">
+          <span class="foto-nome" id="foto-nome-veiculo"></span>
+        </div>
+        <div class="campo">
+          <label>Modelo *</label>
+          <input type="text" id="vei-modelo" placeholder="Ex.: Fiat Strada 1.4" required>
+        </div>
+        <div class="campos-duplos">
+          <div class="campo">
+            <label>Tipo de veículo</label>
+            <select id="vei-tipo-veiculo">
+              <option value="">Selecione...</option>
+              <option>Carro</option>
+              <option>Moto</option>
+              <option>Van</option>
+              <option>Caminhonete</option>
+              <option>Caminhão</option>
+              <option>Utilitário</option>
+              <option>Outro</option>
+            </select>
+          </div>
+          <div class="campo">
+            <label>Placa</label>
+            <input type="text" id="vei-placa" placeholder="Ex.: ABC-1234" maxlength="10">
+          </div>
+        </div>
+        <div class="campos-duplos">
+          <div class="campo">
+            <label>Ano</label>
+            <input type="number" id="vei-ano" min="1950" max="2100" placeholder="Ex.: 2022">
+          </div>
+          <div class="campo">
+            <label>Cor</label>
+            <input type="text" id="vei-cor" placeholder="Ex.: Prata, Branco, Preto...">
+          </div>
+        </div>
+        <div class="campo">
+          <label>Propriedade *</label>
+          <div class="tipo-seletor">
+            <label class="tipo-opcao">
+              <input type="radio" name="vei-propriedade" value="proprio" checked>
+              <span>&#10003; Próprio</span>
+            </label>
+            <label class="tipo-opcao">
+              <input type="radio" name="vei-propriedade" value="alugado">
+              <span>&#128195; Alugado</span>
+            </label>
+          </div>
+        </div>
+        <div class="campo">
+          <label id="vei-custo-label">Custo mensal (R$) — para alugados</label>
+          <input type="number" id="vei-custo" min="0" step="0.01" placeholder="0,00">
+        </div>
+        <div class="campo">
+          <label>Observações</label>
+          <textarea id="vei-observacoes" rows="2" placeholder="Renavam, seguro, histórico, restrições..."></textarea>
+        </div>
+        <div class="modal-acoes">
+          <button type="button" class="btn btn-secundario" data-fechar="modal-veiculo">Cancelar</button>
+          <button type="submit" class="btn btn-primario">Salvar veículo</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ======================= MODAL REUNIÃO ======================= -->
+  <div class="modal-backdrop oculto" id="modal-reuniao">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>Nova reunião</h3>
+        <button class="modal-fechar" data-fechar="modal-reuniao">&times;</button>
+      </div>
+      <form id="form-reuniao">
+        <div class="campo">
+          <label>Título da reunião *</label>
+          <input type="text" id="reu-titulo" placeholder="Ex.: Alinhamento de vendas" required>
+        </div>
+        <div class="campos-duplos">
+          <div class="campo">
+            <label>Data *</label>
+            <input type="date" id="reu-data" required>
+          </div>
+          <div class="campo">
+            <label>Horário</label>
+            <input type="time" id="reu-hora">
+          </div>
+        </div>
+        <div class="campos-duplos">
+          <div class="campo">
+            <label>Com quem</label>
+            <input type="text" id="reu-com-quem" placeholder="Ex.: Cliente, Fornecedor, Equipe...">
+          </div>
+          <div class="campo">
+            <label>Local</label>
+            <input type="text" id="reu-local" placeholder="Ex.: Escritório, Online...">
+          </div>
+        </div>
+        <div class="campo">
+          <label>Lembrete</label>
+          <select id="reu-lembrete">
+            <option value="">Sem lembrete</option>
+            <option value="no_dia">No dia</option>
+            <option value="1_dia">1 dia antes</option>
+            <option value="2_dias">2 dias antes</option>
+            <option value="1_semana">1 semana antes</option>
+          </select>
+        </div>
+        <div class="campo">
+          <label>Observações</label>
+          <textarea id="reu-observacoes" rows="3" placeholder="Pauta, materiais necessários, links da reunião..."></textarea>
+        </div>
+        <div class="modal-acoes">
+          <button type="button" class="btn btn-secundario" data-fechar="modal-reuniao">Cancelar</button>
+          <button type="submit" class="btn btn-primario">Agendar reunião</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ======================= MODAL INVESTIMENTO ======================= -->
+  <div class="modal-backdrop oculto" id="modal-investimento">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>Novo investimento</h3>
+        <button class="modal-fechar" data-fechar="modal-investimento">&times;</button>
+      </div>
+      <form id="form-investimento">
+        <div class="campo">
+          <label>Nome do investimento *</label>
+          <input type="text" id="inv-nome" placeholder="Ex.: PETR4, Bitcoin, Fundo Imobiliário..." required>
+        </div>
+        <div class="campos-duplos">
+          <div class="campo">
+            <label>Tipo</label>
+            <select id="inv-tipo">
+              <option value="">Selecione...</option>
+              <option>Ações</option>
+              <option>Fundos Imobiliários</option>
+              <option>Criptomoedas</option>
+              <option>Tesouro Direto</option>
+              <option>Renda Fixa (CDB/LCI/LCA)</option>
+              <option>Fundos de Investimento</option>
+              <option>Imóveis</option>
+              <option>Startup / Sociedade</option>
+              <option>Outro</option>
+            </select>
+          </div>
+          <div class="campo">
+            <label>Corretora / Plataforma</label>
+            <input type="text" id="inv-plataforma" placeholder="Ex.: NuInvest, Binance, XP...">
+          </div>
+        </div>
+        <div class="campos-duplos">
+          <div class="campo">
+            <label>Valor investido (R$) *</label>
+            <input type="number" id="inv-valor-investido" min="0" step="0.01" placeholder="0,00" required>
+          </div>
+          <div class="campo">
+            <label>Valor atual (R$)</label>
+            <input type="number" id="inv-valor-atual" min="0" step="0.01" placeholder="0,00">
+          </div>
+        </div>
+        <div class="campos-duplos">
+          <div class="campo">
+            <label>Data da aplicação</label>
+            <input type="date" id="inv-data">
+          </div>
+          <div class="campo">
+            <label>Status</label>
+            <div class="tipo-seletor">
+              <label class="tipo-opcao">
+                <input type="radio" name="inv-status" value="ativo" checked>
+                <span>&#10003; Ativo</span>
+              </label>
+              <label class="tipo-opcao">
+                <input type="radio" name="inv-status" value="encerrado">
+                <span>&#10007; Encerrado</span>
+              </label>
+            </div>
+          </div>
+        </div>
+        <div class="campo">
+          <label>Observações</label>
+          <textarea id="inv-observacoes" rows="2" placeholder="Estratégia, prazos, metas..."></textarea>
+        </div>
+        <div class="modal-acoes">
+          <button type="button" class="btn btn-secundario" data-fechar="modal-investimento">Cancelar</button>
+          <button type="submit" class="btn btn-primario">Salvar investimento</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ======================= MODAL CONTATO ======================= -->
+  <div class="modal-backdrop oculto" id="modal-contato">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>Novo contato</h3>
+        <button class="modal-fechar" data-fechar="modal-contato">&times;</button>
+      </div>
+      <form id="form-contato" enctype="multipart/form-data">
+        <div class="foto-preview" id="foto-preview-contato">
+          <div class="avatar-grande">&#128100;</div>
+          <button type="button" class="btn btn-secundario btn-foto" id="btn-selecionar-foto-contato">Escolher foto</button>
+          <input type="file" id="con-foto" accept="image/*" class="oculto">
+          <span class="foto-nome" id="foto-nome-contato"></span>
+        </div>
+        <div class="campo">
+          <label>Nome completo *</label>
+          <input type="text" id="con-nome" placeholder="Ex.: Maria Oliveira" required>
+        </div>
+        <div class="campos-duplos">
+          <div class="campo">
+            <label>Relação (network)</label>
+            <select id="con-relacao">
+              <option value="">Selecione...</option>
+              <option>Cliente</option>
+              <option>Fornecedor</option>
+              <option>Parceiro</option>
+              <option>Investidor</option>
+              <option>Mentor</option>
+              <option>Indicação</option>
+              <option>Outro</option>
+            </select>
+          </div>
+          <div class="campo">
+            <label>Empresa</label>
+            <input type="text" id="con-empresa" placeholder="Empresa do contato">
+          </div>
+        </div>
+        <div class="campos-duplos">
+          <div class="campo">
+            <label>Telefone / WhatsApp</label>
+            <input type="text" id="con-telefone" placeholder="(11) 99999-9999">
+          </div>
+          <div class="campo">
+            <label>E-mail</label>
+            <input type="text" id="con-email" placeholder="contato@email.com">
+          </div>
+        </div>
+        <div class="campos-duplos">
+          <div class="campo">
+            <label>Instagram / LinkedIn</label>
+            <input type="text" id="con-rede-social" placeholder="@usuario ou linkedin.com/in/...">
+          </div>
+          <div class="campo">
+            <label>Cidade</label>
+            <input type="text" id="con-cidade" placeholder="Cidade/UF">
+          </div>
+        </div>
+        <div class="campo">
+          <label>Observações</label>
+          <textarea id="con-observacoes" rows="2" placeholder="Como conheceu, interesses em comum, oportunidades..."></textarea>
+        </div>
+        <div class="modal-acoes">
+          <button type="button" class="btn btn-secundario" data-fechar="modal-contato">Cancelar</button>
+          <button type="submit" class="btn btn-primario">Salvar contato</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ======================= MODAL VÍNCULO (REDE) ======================= -->
+  <div class="modal-backdrop oculto" id="modal-vinculo">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>Vincular entidades</h3>
+        <button class="modal-fechar" data-fechar="modal-vinculo">&times;</button>
+      </div>
+      <form id="form-vinculo">
+        <div class="campo">
+          <label>Entidade A *</label>
+          <select id="vin-entidade-a" required></select>
+        </div>
+        <div class="campo">
+          <label>Relação (A &rarr; B) *</label>
+          <select id="vin-relacao">
+            <option value="">Selecione...</option>
+            <option>Presta serviço para</option>
+            <option>É cliente de</option>
+            <option>É fornecedor de</option>
+            <option>É parceiro de</option>
+            <option>Investe em</option>
+            <option>É sócio de</option>
+            <option>Recebe dinheiro de</option>
+            <option>Outro</option>
+          </select>
+        </div>
+        <div class="campo">
+          <label>Entidade B *</label>
+          <select id="vin-entidade-b" required></select>
+        </div>
+        <div class="campo">
+          <label>Valor do vínculo (R$)</label>
+          <input type="number" id="vin-valor" min="0" step="0.01" placeholder="Ex.: valor mensal do contrato">
+        </div>
+        <div class="campo">
+          <label>Observações</label>
+          <textarea id="vin-observacoes" rows="2" placeholder="Detalhes da relação, contrato, prazo..."></textarea>
+        </div>
+        <div class="modal-acoes">
+          <button type="button" class="btn btn-secundario" data-fechar="modal-vinculo">Cancelar</button>
+          <button type="submit" class="btn btn-primario">Criar vínculo</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ======================= BUSCA GLOBAL (Ctrl+K) ======================= -->
+  <div class="modal-backdrop oculto" id="modal-busca-global">
+    <div class="modal modal-busca">
+      <div class="campo busca-campo">
+        <input type="text" id="busca-global-input" placeholder="Buscar negócios, contatos, transações, reuniões..." autocomplete="off">
+        <span class="kbd">Esc</span>
+      </div>
+      <div id="busca-global-resultados" class="busca-resultados"></div>
+    </div>
+  </div>
+
+  <!-- ======================= LEMBRETES FLUTUANTES ======================= -->
+  <div class="lembretes-flutuante oculto" id="lembretes-flutuante"></div>
+
+  <script src="js/app.js"></script>
+</body>
+</html>

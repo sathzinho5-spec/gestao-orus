@@ -1,0 +1,1787 @@
+import os
+import io
+import csv
+import json
+import calendar
+import unicodedata
+from functools import wraps
+from datetime import datetime
+from flask import Flask, jsonify, request, session, send_from_directory, Response
+from werkzeug.security import generate_password_hash, check_password_hash
+from werkzeug.utils import secure_filename
+
+from database import init_db, get_connection, now
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+STATIC_DIR = os.path.join(BASE_DIR, "static")
+DATA_DIR = os.path.join(BASE_DIR, "..", "data")
+FOTOS_DIR = os.path.join(DATA_DIR, "fotos")
+ANEXOS_DIR = os.path.join(DATA_DIR, "anexos")
+ALLOWED_ANEXO = {"pdf", "png", "jpg", "jpeg", "webp"}
+
+app = Flask(__name__, static_folder=STATIC_DIR)
+app.secret_key = "gestor-negocios-secret-key-2026"
+
+def parse_float(valor):
+    if valor is None:
+        return 0.0
+    s = str(valor).strip().replace(" ", "")
+    if not s:
+        return 0.0
+    try:
+        if "," in s:
+            s = s.replace(".", "").replace(",", ".")
+            return float(s)
+        if "." in s:
+            partes = s.split(".")
+            if len(partes) > 1 and all(len(p) == 3 for p in partes[1:]):
+                s = s.replace(".", "")
+            return float(s)
+        return float(s)
+    except (TypeError, ValueError):
+        return 0.0
+
+def login_required(f):
+    @wraps(f)
+    def wrapper(*args, **kwargs):
+        if "user_id" not in session:
+            return jsonify({"erro": "Não autenticado"}), 401
+        return f(*args, **kwargs)
+    return wrapper
+
+def registrar_log(acao, entidade="", nome="", detalhes=""):
+    try:
+        conn = get_connection()
+        conn.execute(
+            "INSERT INTO logs (user_id, acao, entidade, nome, detalhes, criado_em) VALUES (?, ?, ?, ?, ?, ?)",
+            (session["user_id"], acao, entidade, nome, detalhes, now()),
+        )
+        conn.commit()
+        conn.close()
+    except Exception:
+        pass
+
+@app.route("/")
+def index():
+    return send_from_directory(STATIC_DIR, "index.html")
+
+@app.route("/<path:path>")
+def static_files(path):
+    return send_from_directory(STATIC_DIR, path)
+
+@app.route("/api/registrar", methods=["POST"])
+def registrar():
+    dados = request.get_json() or {}
+    nome = (dados.get("nome") or "").strip()
+    username = (dados.get("username") or "").strip()
+    senha = dados.get("senha") or ""
+
+    if not nome or not username or not senha:
+        return jsonify({"erro": "Preencha nome, usuário e senha."}), 400
+    if len(senha) < 6:
+        return jsonify({"erro": "A senha deve ter pelo menos 6 caracteres."}), 400
+
+    conn = get_connection()
+    existe = conn.execute(
+        "SELECT id FROM usuarios WHERE username = ?", (username,)
+    ).fetchone()
+    if existe:
+        conn.close()
+        return jsonify({"erro": "Este usuário já está cadastrado."}), 409
+
+    cur = conn.execute(
+        "INSERT INTO usuarios (nome, username, senha_hash, criado_em) VALUES (?, ?, ?, ?)",
+        (nome, username, generate_password_hash(senha), now()),
+    )
+    conn.commit()
+    novo_id = cur.lastrowid
+    conn.close()
+    try:
+        conn = get_connection()
+        conn.execute(
+            "INSERT INTO logs (user_id, acao, entidade, nome, detalhes, criado_em) VALUES (?, ?, ?, ?, ?, ?)",
+            (novo_id, "criou", "conta", nome, "Usuário @" + username + " cadastrado", now()),
+        )
+        conn.commit()
+        conn.close()
+    except Exception:
+        pass
+    return jsonify({"ok": True, "mensagem": "Cadastro realizado com sucesso!"})
+
+@app.route("/api/login", methods=["POST"])
+def login():
+    dados = request.get_json() or {}
+    username = (dados.get("username") or "").strip()
+    senha = dados.get("senha") or ""
+
+    conn = get_connection()
+    user = conn.execute(
+        "SELECT * FROM usuarios WHERE username = ?", (username,)
+    ).fetchone()
+    conn.close()
+
+    if not user or not check_password_hash(user["senha_hash"], senha):
+        return jsonify({"erro": "Usuário ou senha incorretos."}), 401
+
+    session.clear()
+    session["user_id"] = user["id"]
+    session["username"] = user["username"]
+    session["nome"] = user["nome"]
+    registrar_log("entrou", "sessão", user["nome"], "Login realizado")
+    return jsonify({"ok": True, "usuario": user["nome"]})
+
+@app.route("/api/logout", methods=["POST"])
+def logout():
+    if "user_id" in session:
+        registrar_log("saiu", "sessão", session.get("nome", ""), "Logout")
+    session.clear()
+    return jsonify({"ok": True})
+
+@app.route("/api/me")
+def me():
+    if "user_id" not in session:
+        return jsonify({"autenticado": False}), 200
+    return jsonify({
+        "autenticado": True,
+        "nome": session.get("nome"),
+        "username": session.get("username"),
+    })
+
+@app.route("/api/alterar-senha", methods=["POST"])
+@login_required
+def alterar_senha():
+    dados = request.get_json() or {}
+    senha_atual = dados.get("senha_atual") or ""
+    nova_senha = dados.get("nova_senha") or ""
+
+    if len(nova_senha) < 6:
+        return jsonify({"erro": "A nova senha deve ter pelo menos 6 caracteres."}), 400
+
+    conn = get_connection()
+    user = conn.execute(
+        "SELECT * FROM usuarios WHERE id = ?", (session["user_id"],)
+    ).fetchone()
+
+    if not user or not check_password_hash(user["senha_hash"], senha_atual):
+        conn.close()
+        return jsonify({"erro": "Senha atual incorreta."}), 401
+
+    if check_password_hash(user["senha_hash"], nova_senha):
+        conn.close()
+        return jsonify({"erro": "A nova senha deve ser diferente da atual."}), 400
+
+    conn.execute(
+        "UPDATE usuarios SET senha_hash = ? WHERE id = ?",
+        (generate_password_hash(nova_senha), session["user_id"]),
+    )
+    conn.commit()
+    conn.close()
+    registrar_log("alterou", "conta", user["nome"], "Senha alterada")
+    return jsonify({"ok": True, "mensagem": "Senha alterada com sucesso!"})
+
+@app.route("/api/negocios", methods=["GET"])
+@login_required
+def listar_negocios():
+    conn = get_connection()
+    rows = conn.execute(
+        """SELECT n.*,
+                  (SELECT COUNT(*) FROM transacoes t WHERE t.negocio_id = n.id AND t.tipo = 'receita') AS qtd_receitas,
+                  (SELECT COUNT(*) FROM transacoes t WHERE t.negocio_id = n.id AND t.tipo = 'despesa') AS qtd_despesas,
+                  (SELECT COUNT(*) FROM transacoes t WHERE t.negocio_id = n.id) AS qtd_transacoes,
+                  COALESCE((SELECT SUM(t.valor) FROM transacoes t WHERE t.negocio_id = n.id AND t.tipo = 'receita'), 0) AS total_receitas,
+                  COALESCE((SELECT SUM(t.valor) FROM transacoes t WHERE t.negocio_id = n.id AND t.tipo = 'despesa'), 0) AS total_despesas
+           FROM negocios n WHERE n.user_id = ? ORDER BY n.criado_em DESC""",
+        (session["user_id"],),
+    ).fetchall()
+    conn.close()
+    return jsonify([dict(r) for r in rows])
+
+@app.route("/api/negocios", methods=["POST"])
+@login_required
+def criar_negocio():
+    dados = dados_ou_form()
+    nome = (dados.get("nome") or "").strip()
+    tipo = dados.get("tipo")
+    if not nome or tipo not in ("digital", "fisico"):
+        return jsonify({"erro": "Informe o nome e o tipo (digital ou físico)."}), 400
+
+    status = dados.get("status")
+    if status not in ("ativo", "inativo"):
+        status = "ativo"
+
+    logo = salvar_foto(request.files.get("logo"))
+
+    conn = get_connection()
+    cur = conn.execute(
+        """INSERT INTO negocios
+           (user_id, nome, tipo, segmento, descricao, plataforma, endereco, cidade,
+            cnpj, email, telefone, data_inicio, status, investimento_inicial, logo, meta_mensal, criado_em)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        (
+            session["user_id"],
+            nome,
+            tipo,
+            (dados.get("segmento") or "").strip(),
+            (dados.get("descricao") or "").strip(),
+            (dados.get("plataforma") or "").strip(),
+            (dados.get("endereco") or "").strip(),
+            (dados.get("cidade") or "").strip(),
+            (dados.get("cnpj") or "").strip(),
+            (dados.get("email") or "").strip(),
+            (dados.get("telefone") or "").strip(),
+            dados.get("data_inicio") or "",
+            status,
+            parse_float(dados.get("investimento_inicial")),
+            logo,
+            parse_float(dados.get("meta_mensal")),
+            now(),
+        ),
+    )
+    conn.commit()
+    negocio = conn.execute(
+        "SELECT * FROM negocios WHERE id = ?", (cur.lastrowid,)
+    ).fetchone()
+    conn.close()
+    registrar_log("criou", "negócio", nome, "Tipo: " + ("Digital" if tipo == "digital" else "Físico"))
+    return jsonify(dict(negocio)), 201
+
+@app.route("/api/negocios/<int:negocio_id>", methods=["GET"])
+@login_required
+def detalhe_negocio(negocio_id):
+    conn = get_connection()
+    negocio = conn.execute(
+        "SELECT * FROM negocios WHERE id = ? AND user_id = ?",
+        (negocio_id, session["user_id"]),
+    ).fetchone()
+    if not negocio:
+        conn.close()
+        return jsonify({"erro": "Negócio não encontrado."}), 404
+
+    stats = conn.execute(
+        """SELECT
+              COALESCE(SUM(CASE WHEN tipo = 'receita' THEN valor ELSE 0 END), 0) AS receitas,
+              COALESCE(SUM(CASE WHEN tipo = 'despesa' THEN valor ELSE 0 END), 0) AS despesas,
+              COUNT(*) AS qtd_transacoes
+           FROM transacoes WHERE negocio_id = ? AND user_id = ?""",
+        (negocio_id, session["user_id"]),
+    ).fetchone()
+
+    por_mes = conn.execute(
+        """SELECT substr(data, 1, 7) AS mes,
+                  COALESCE(SUM(CASE WHEN tipo = 'receita' THEN valor ELSE 0 END), 0) AS receitas,
+                  COALESCE(SUM(CASE WHEN tipo = 'despesa' THEN valor ELSE 0 END), 0) AS despesas
+           FROM transacoes WHERE negocio_id = ? AND user_id = ?
+           GROUP BY substr(data, 1, 7) ORDER BY mes ASC""",
+        (negocio_id, session["user_id"]),
+    ).fetchall()
+    conn.close()
+
+    dados = dict(negocio)
+    dados.update(dict(stats))
+    dados["por_mes"] = [dict(r) for r in por_mes]
+    anexos = conn.execute(
+        "SELECT id, nome_arquivo, criado_em FROM anexos WHERE negocio_id = ? AND user_id = ? ORDER BY id DESC",
+        (negocio_id, session["user_id"]),
+    ).fetchall()
+    dados["anexos"] = [dict(a) for a in anexos]
+    return jsonify(dados)
+
+@app.route("/api/negocios/<int:negocio_id>", methods=["PUT"])
+@login_required
+def editar_negocio(negocio_id):
+    conn = get_connection()
+    negocio = conn.execute(
+        "SELECT * FROM negocios WHERE id = ? AND user_id = ?",
+        (negocio_id, session["user_id"]),
+    ).fetchone()
+    if not negocio:
+        conn.close()
+        return jsonify({"erro": "Negócio não encontrado."}), 404
+    conn.close()
+
+    dados = dados_ou_form()
+    nome = (dados.get("nome") or negocio["nome"]).strip() or negocio["nome"]
+    tipo = dados.get("tipo") or negocio["tipo"]
+    if tipo not in ("digital", "fisico"):
+        tipo = negocio["tipo"]
+    status = dados.get("status")
+    if status not in ("ativo", "inativo"):
+        status = negocio["status"]
+
+    logo_novo = salvar_foto(request.files.get("logo"))
+    logo = logo_novo if logo_novo else negocio["logo"]
+
+    conn = get_connection()
+    conn.execute(
+        """UPDATE negocios SET nome=?, tipo=?, segmento=?, descricao=?, plataforma=?,
+           endereco=?, cidade=?, cnpj=?, email=?, telefone=?, data_inicio=?, status=?,
+           investimento_inicial=?, logo=?, meta_mensal=? WHERE id = ? AND user_id = ?""",
+        (
+            nome,
+            tipo,
+            (dados.get("segmento") or "").strip(),
+            (dados.get("descricao") or "").strip(),
+            (dados.get("plataforma") or "").strip(),
+            (dados.get("endereco") or "").strip(),
+            (dados.get("cidade") or "").strip(),
+            (dados.get("cnpj") or "").strip(),
+            (dados.get("email") or "").strip(),
+            (dados.get("telefone") or "").strip(),
+            dados.get("data_inicio") if dados.get("data_inicio") is not None else negocio["data_inicio"],
+            status,
+            parse_float(dados.get("investimento_inicial")) if dados.get("investimento_inicial") not in (None, "") else negocio["investimento_inicial"],
+            logo,
+            parse_float(dados.get("meta_mensal")) if dados.get("meta_mensal") not in (None, "") else negocio["meta_mensal"],
+            negocio_id,
+            session["user_id"],
+        ),
+    )
+    conn.commit()
+    atualizado = conn.execute(
+        "SELECT * FROM negocios WHERE id = ?", (negocio_id,)
+    ).fetchone()
+    conn.close()
+    registrar_log("editou", "negócio", nome, "")
+    return jsonify(dict(atualizado))
+
+@app.route("/api/negocios/<int:negocio_id>", methods=["DELETE"])
+@login_required
+def excluir_negocio(negocio_id):
+    conn = get_connection()
+    negocio = conn.execute(
+        "SELECT * FROM negocios WHERE id = ? AND user_id = ?",
+        (negocio_id, session["user_id"]),
+    ).fetchone()
+    if negocio and negocio["logo"]:
+        caminho = os.path.join(FOTOS_DIR, negocio["logo"])
+        if os.path.exists(caminho):
+            os.remove(caminho)
+    conn.execute(
+        "DELETE FROM negocios WHERE id = ? AND user_id = ?",
+        (negocio_id, session["user_id"]),
+    )
+    conn.commit()
+    conn.close()
+    if negocio:
+        registrar_log("excluiu", "negócio", negocio["nome"], "")
+    return jsonify({"ok": True})
+
+@app.route("/api/transacoes", methods=["GET"])
+@login_required
+def listar_transacoes():
+    negocio_id = request.args.get("negocio_id", type=int)
+    tipo = request.args.get("tipo")
+    mes = request.args.get("mes")
+
+    sql = "SELECT * FROM transacoes WHERE user_id = ?"
+    params = [session["user_id"]]
+
+    if negocio_id:
+        sql += " AND negocio_id = ?"
+        params.append(negocio_id)
+    if tipo in ("receita", "despesa"):
+        sql += " AND tipo = ?"
+        params.append(tipo)
+    if mes:
+        sql += " AND substr(data, 1, 7) = ?"
+        params.append(mes)
+
+    sql += " ORDER BY data DESC, id DESC"
+
+    conn = get_connection()
+    rows = conn.execute(sql, params).fetchall()
+    conn.close()
+    return jsonify([dict(r) for r in rows])
+
+@app.route("/api/transacoes", methods=["POST"])
+@login_required
+def criar_transacao():
+    dados = request.get_json() or {}
+    tipo = dados.get("tipo")
+    if tipo not in ("receita", "despesa"):
+        return jsonify({"erro": "Tipo inválido (use receita ou despesa)."}), 400
+    valor = parse_float(dados.get("valor"))
+    if valor <= 0:
+        return jsonify({"erro": "O valor deve ser maior que zero."}), 400
+
+    negocio_id = dados.get("negocio_id")
+    contato_id = dados.get("contato_id")
+
+    conn = get_connection()
+    if negocio_id:
+        neg = conn.execute(
+            "SELECT id FROM negocios WHERE id = ? AND user_id = ?",
+            (negocio_id, session["user_id"]),
+        ).fetchone()
+        if not neg:
+            conn.close()
+            return jsonify({"erro": "Negócio não encontrado."}), 404
+        negocio_id = neg["id"]
+
+    if contato_id:
+        c = conn.execute(
+            "SELECT id FROM contatos WHERE id = ? AND user_id = ?",
+            (contato_id, session["user_id"]),
+        ).fetchone()
+        if not c:
+            conn.close()
+            return jsonify({"erro": "Contato não encontrado."}), 404
+    else:
+        contato_id = None
+
+    cur = conn.execute(
+        """INSERT INTO transacoes (user_id, negocio_id, tipo, categoria, descricao, valor, data, criado_em, contato_id, recorrente)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        (
+            session["user_id"],
+            negocio_id,
+            tipo,
+            (dados.get("categoria") or "Geral").strip(),
+            (dados.get("descricao") or "").strip(),
+            valor,
+            dados.get("data") or now().split(" ")[0],
+            now(),
+            contato_id,
+            1 if dados.get("recorrente") else 0,
+        ),
+    )
+    primeiro_id = cur.lastrowid
+
+    if dados.get("recorrente"):
+        data_base = dados.get("data") or now().split(" ")[0]
+        try:
+            ano, mes, dia = int(data_base[0:4]), int(data_base[5:7]), int(data_base[8:10])
+        except (ValueError, IndexError):
+            ano, mes, dia = datetime.now().year, datetime.now().month, datetime.now().day
+        for i in range(1, 12):
+            m = mes + i
+            a = ano + (m - 1) // 12
+            m = (m - 1) % 12 + 1
+            ultimo_dia = [31, 29 if a % 4 == 0 and (a % 100 != 0 or a % 400 == 0) else 28,
+                          31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m - 1]
+            data_parcela = "%04d-%02d-%02d" % (a, m, min(dia, ultimo_dia))
+            conn.execute(
+                """INSERT INTO transacoes (user_id, negocio_id, tipo, categoria, descricao, valor, data, criado_em, contato_id, recorrente)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    session["user_id"],
+                    negocio_id,
+                    tipo,
+                    (dados.get("categoria") or "Geral").strip(),
+                    (dados.get("descricao") or "").strip() + " (recorrente)",
+                    valor,
+                    data_parcela,
+                    now(),
+                    contato_id,
+                    1,
+                ),
+            )
+
+    conn.commit()
+    transacao = conn.execute(
+        "SELECT * FROM transacoes WHERE id = ?", (primeiro_id,)
+    ).fetchone()
+    conn.close()
+    registrar_log(
+        "registrou",
+        "transação",
+        (transacao["descricao"] or transacao["categoria"]),
+        ("Receita" if tipo == "receita" else "Despesa")
+        + " de R$ "
+        + f"{valor:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+        + (" · recorrente mensal (12x)" if dados.get("recorrente") else ""),
+    )
+    return jsonify(dict(transacao)), 201
+
+@app.route("/api/transacoes/<int:transacao_id>", methods=["DELETE"])
+@login_required
+def excluir_transacao(transacao_id):
+    conn = get_connection()
+    t = conn.execute(
+        "SELECT * FROM transacoes WHERE id = ? AND user_id = ?",
+        (transacao_id, session["user_id"]),
+    ).fetchone()
+    conn.execute(
+        "DELETE FROM transacoes WHERE id = ? AND user_id = ?",
+        (transacao_id, session["user_id"]),
+    )
+    conn.commit()
+    conn.close()
+    if t:
+        registrar_log(
+            "excluiu", "transação",
+            (t["descricao"] or t["categoria"]),
+            ("Receita" if t["tipo"] == "receita" else "Despesa") + " de R$ " + f"{t['valor']:,.2f}".replace(",", "X").replace(".", ",").replace("X", "."),
+        )
+    return jsonify({"ok": True})
+
+@app.route("/api/financeiro/resumo")
+@login_required
+def resumo_financeiro():
+    mes = request.args.get("mes")
+    conn = get_connection()
+
+    def soma_por_tipo(tipo, filtro_mes):
+        sql = "SELECT COALESCE(SUM(valor), 0) AS total FROM transacoes WHERE user_id = ? AND tipo = ?"
+        params = [session["user_id"], tipo]
+        if filtro_mes:
+            sql += " AND substr(data, 1, 7) = ?"
+            params.append(filtro_mes)
+        return conn.execute(sql, params).fetchone()["total"]
+
+    receitas = soma_por_tipo("receita", mes)
+    despesas = soma_por_tipo("despesa", mes)
+    saldo = receitas - despesas
+
+    por_categoria = conn.execute(
+        """SELECT tipo, categoria, SUM(valor) AS total, COUNT(*) AS qtd
+           FROM transacoes WHERE user_id = ?
+           GROUP BY tipo, categoria ORDER BY total DESC""",
+        (session["user_id"],),
+    ).fetchall()
+
+    por_negocio = conn.execute(
+        """SELECT n.id, n.nome, n.tipo,
+                  COALESCE(SUM(CASE WHEN t.tipo = 'receita' THEN t.valor ELSE 0 END), 0) AS receitas,
+                  COALESCE(SUM(CASE WHEN t.tipo = 'despesa' THEN t.valor ELSE 0 END), 0) AS despesas
+           FROM negocios n
+           LEFT JOIN transacoes t ON t.negocio_id = n.id AND t.user_id = ?
+           WHERE n.user_id = ?
+           GROUP BY n.id ORDER BY (receitas - despesas) DESC""",
+        (session["user_id"], session["user_id"]),
+    ).fetchall()
+
+    meses = conn.execute(
+        "SELECT DISTINCT substr(data, 1, 7) AS mes FROM transacoes WHERE user_id = ? ORDER BY mes DESC",
+        (session["user_id"],),
+    ).fetchall()
+
+    por_mes = conn.execute(
+        """SELECT substr(data, 1, 7) AS mes,
+                  COALESCE(SUM(CASE WHEN tipo = 'receita' THEN valor ELSE 0 END), 0) AS receitas,
+                  COALESCE(SUM(CASE WHEN tipo = 'despesa' THEN valor ELSE 0 END), 0) AS despesas
+           FROM transacoes WHERE user_id = ? GROUP BY substr(data, 1, 7)
+           ORDER BY mes ASC""",
+        (session["user_id"],),
+    ).fetchall()
+
+    folha_mensal = conn.execute(
+        "SELECT COALESCE(SUM(salario), 0) AS total FROM funcionarios WHERE user_id = ?",
+        (session["user_id"],),
+    ).fetchone()["total"]
+
+    qtd_funcionarios = conn.execute(
+        "SELECT COUNT(*) AS qtd FROM funcionarios WHERE user_id = ?",
+        (session["user_id"],),
+    ).fetchone()["qtd"]
+
+    conn.close()
+    return jsonify({
+        "receitas": receitas,
+        "despesas": despesas,
+        "saldo": saldo,
+        "lucratividade": (receitas - despesas) / receitas if receitas else 0,
+        "por_categoria": [dict(r) for r in por_categoria],
+        "por_negocio": [dict(r) for r in por_negocio],
+        "por_mes": [dict(r) for r in por_mes],
+        "folha_mensal": folha_mensal,
+        "qtd_funcionarios": qtd_funcionarios,
+        "meses": [r["mes"] for r in meses],
+    })
+
+ALLOWED_EXT = {"png", "jpg", "jpeg", "gif", "webp"}
+
+def dados_ou_form():
+    """Aceita corpo JSON ou multipart/form-data nos POSTs."""
+    if request.form:
+        return {chave: request.form.get(chave) for chave in request.form}
+    return request.get_json(silent=True) or {}
+
+def salvar_foto(arquivo):
+    if not arquivo or not arquivo.filename:
+        return ""
+    ext = arquivo.filename.rsplit(".", 1)[-1].lower()
+    if ext not in ALLOWED_EXT:
+        return ""
+    os.makedirs(FOTOS_DIR, exist_ok=True)
+    nome_seguro = secure_filename(arquivo.filename)
+    nome_final = f"{datetime.now().strftime('%Y%m%d%H%M%S')}_{nome_seguro}"
+    arquivo.save(os.path.join(FOTOS_DIR, nome_final))
+    return nome_final
+
+@app.route("/fotos/<path:nome>")
+def servir_foto(nome):
+    return send_from_directory(FOTOS_DIR, nome)
+
+@app.route("/api/funcionarios", methods=["GET"])
+@login_required
+def listar_funcionarios():
+    hoje = datetime.now().strftime("%Y-%m-%d")
+    conn = get_connection()
+    rows = conn.execute(
+        """SELECT f.*, p.hora_entrada AS ponto_entrada, p.hora_saida AS ponto_saida,
+                  COALESCE((SELECT COUNT(*) FROM pontos pp WHERE pp.funcionario_id = f.id), 0) AS qtd_pontos
+           FROM funcionarios f
+           LEFT JOIN pontos p ON p.funcionario_id = f.id AND p.data = ?
+           WHERE f.user_id = ? ORDER BY f.criado_em DESC""",
+        (hoje, session["user_id"]),
+    ).fetchall()
+    conn.close()
+    return jsonify([dict(r) for r in rows])
+
+@app.route("/api/funcionarios", methods=["POST"])
+@login_required
+def criar_funcionario():
+    nome = (request.form.get("nome") or "").strip()
+    if not nome:
+        return jsonify({"erro": "Informe o nome do funcionário."}), 400
+
+    foto = salvar_foto(request.files.get("foto"))
+    salario = parse_float(request.form.get("salario"))
+
+    conn = get_connection()
+    cur = conn.execute(
+        """INSERT INTO funcionarios
+           (user_id, nome, foto, data_nascimento, funcao, data_admissao, salario, criado_em)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+        (
+            session["user_id"],
+            nome,
+            foto,
+            request.form.get("data_nascimento") or "",
+            (request.form.get("funcao") or "").strip(),
+            request.form.get("data_admissao") or "",
+            salario,
+            now(),
+        ),
+    )
+    conn.commit()
+    func = conn.execute(
+        "SELECT * FROM funcionarios WHERE id = ?", (cur.lastrowid,)
+    ).fetchone()
+    conn.close()
+    registrar_log("cadastrou", "funcionário", nome, request.form.get("funcao") or "")
+    return jsonify(dict(func)), 201
+
+@app.route("/api/funcionarios/<int:func_id>", methods=["DELETE"])
+@login_required
+def excluir_funcionario(func_id):
+    conn = get_connection()
+    func = conn.execute(
+        "SELECT * FROM funcionarios WHERE id = ? AND user_id = ?",
+        (func_id, session["user_id"]),
+    ).fetchone()
+    if not func:
+        conn.close()
+        return jsonify({"erro": "Funcionário não encontrado."}), 404
+    if func["foto"]:
+        caminho = os.path.join(FOTOS_DIR, func["foto"])
+        if os.path.exists(caminho):
+            os.remove(caminho)
+    conn.execute(
+        "DELETE FROM funcionarios WHERE id = ? AND user_id = ?",
+        (func_id, session["user_id"]),
+    )
+    conn.commit()
+    conn.close()
+    registrar_log("excluiu", "funcionário", func["nome"], "")
+    return jsonify({"ok": True})
+
+@app.route("/api/funcionarios/<int:func_id>/ponto", methods=["POST"])
+@login_required
+def bater_ponto(func_id):
+    conn = get_connection()
+    func = conn.execute(
+        "SELECT id, nome FROM funcionarios WHERE id = ? AND user_id = ?",
+        (func_id, session["user_id"]),
+    ).fetchone()
+    if not func:
+        conn.close()
+        return jsonify({"erro": "Funcionário não encontrado."}), 404
+
+    data = datetime.now().strftime("%Y-%m-%d")
+    hora = datetime.now().strftime("%H:%M:%S")
+
+    registro = conn.execute(
+        "SELECT * FROM pontos WHERE funcionario_id = ? AND data = ?",
+        (func_id, data),
+    ).fetchone()
+
+    if not registro:
+        conn.execute(
+            "INSERT INTO pontos (funcionario_id, user_id, data, hora_entrada, hora_saida, criado_em) VALUES (?, ?, ?, ?, NULL, ?)",
+            (func_id, session["user_id"], data, hora, now()),
+        )
+        conn.commit()
+        conn.close()
+        registrar_log("registrou", "ponto", func["nome"], "Entrada às " + hora[:5])
+        return jsonify({"ok": True, "tipo": "entrada", "hora": hora})
+    elif not registro["hora_saida"]:
+        conn.execute(
+            "UPDATE pontos SET hora_saida = ? WHERE id = ?",
+            (hora, registro["id"]),
+        )
+        conn.commit()
+        conn.close()
+        registrar_log("registrou", "ponto", func["nome"], "Saída às " + hora[:5])
+        return jsonify({"ok": True, "tipo": "saida", "hora": hora})
+    else:
+        conn.close()
+        return jsonify({"erro": "Ponto já completo hoje (entrada e saída registradas)."}), 400
+
+@app.route("/api/funcionarios/<int:func_id>/pontos", methods=["GET"])
+@login_required
+def listar_pontos(func_id):
+    conn = get_connection()
+    func = conn.execute(
+        "SELECT id FROM funcionarios WHERE id = ? AND user_id = ?",
+        (func_id, session["user_id"]),
+    ).fetchone()
+    if not func:
+        conn.close()
+        return jsonify({"erro": "Funcionário não encontrado."}), 404
+    rows = conn.execute(
+        "SELECT * FROM pontos WHERE funcionario_id = ? ORDER BY data DESC, id DESC",
+        (func_id,),
+    ).fetchall()
+    conn.close()
+    return jsonify([dict(r) for r in rows])
+
+@app.route("/api/veiculos", methods=["GET"])
+@login_required
+def listar_veiculos():
+    conn = get_connection()
+    rows = conn.execute(
+        "SELECT * FROM veiculos WHERE user_id = ? ORDER BY criado_em DESC",
+        (session["user_id"],),
+    ).fetchall()
+    conn.close()
+    return jsonify([dict(r) for r in rows])
+
+@app.route("/api/veiculos", methods=["POST"])
+@login_required
+def criar_veiculo():
+    modelo = (request.form.get("modelo") or "").strip()
+    propriedade = request.form.get("propriedade")
+    if not modelo or propriedade not in ("proprio", "alugado"):
+        return jsonify({"erro": "Informe o modelo e se o veículo é próprio ou alugado."}), 400
+
+    foto = salvar_foto(request.files.get("foto"))
+    try:
+        ano = int(request.form.get("ano") or 0) or None
+    except (TypeError, ValueError):
+        ano = None
+    custo = parse_float(request.form.get("custo"))
+
+    conn = get_connection()
+    cur = conn.execute(
+        """INSERT INTO veiculos
+           (user_id, modelo, tipo_veiculo, placa, ano, cor, propriedade, custo, observacoes, foto, criado_em)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        (
+            session["user_id"],
+            modelo,
+            (request.form.get("tipo_veiculo") or "").strip(),
+            (request.form.get("placa") or "").strip().upper(),
+            ano,
+            (request.form.get("cor") or "").strip(),
+            propriedade,
+            custo,
+            (request.form.get("observacoes") or "").strip(),
+            foto,
+            now(),
+        ),
+    )
+    conn.commit()
+    veiculo = conn.execute(
+        "SELECT * FROM veiculos WHERE id = ?", (cur.lastrowid,)
+    ).fetchone()
+    conn.close()
+    registrar_log("cadastrou", "veículo", modelo, "Propriedade: " + ("Próprio" if propriedade == "proprio" else "Alugado"))
+    return jsonify(dict(veiculo)), 201
+
+@app.route("/api/veiculos/<int:veiculo_id>", methods=["DELETE"])
+@login_required
+def excluir_veiculo(veiculo_id):
+    conn = get_connection()
+    veiculo = conn.execute(
+        "SELECT * FROM veiculos WHERE id = ? AND user_id = ?",
+        (veiculo_id, session["user_id"]),
+    ).fetchone()
+    conn.execute(
+        "DELETE FROM veiculos WHERE id = ? AND user_id = ?",
+        (veiculo_id, session["user_id"]),
+    )
+    conn.commit()
+    conn.close()
+    if veiculo:
+        registrar_log("excluiu", "veículo", veiculo["modelo"], "")
+    return jsonify({"ok": True})
+
+@app.route("/api/reunioes", methods=["GET"])
+@login_required
+def listar_reunioes():
+    conn = get_connection()
+    rows = conn.execute(
+        "SELECT * FROM reunioes WHERE user_id = ? ORDER BY data, hora",
+        (session["user_id"],),
+    ).fetchall()
+    conn.close()
+    return jsonify([dict(r) for r in rows])
+
+@app.route("/api/reunioes", methods=["POST"])
+@login_required
+def criar_reuniao():
+    dados = request.get_json() or {}
+    titulo = (dados.get("titulo") or "").strip()
+    data = (dados.get("data") or "").strip()
+    if not titulo or not data:
+        return jsonify({"erro": "Informe o título e a data da reunião."}), 400
+
+    conn = get_connection()
+    cur = conn.execute(
+        """INSERT INTO reunioes
+           (user_id, titulo, data, hora, com_quem, local, lembrete, observacoes, criado_em)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        (
+            session["user_id"],
+            titulo,
+            data,
+            (dados.get("hora") or "").strip(),
+            (dados.get("com_quem") or "").strip(),
+            (dados.get("local") or "").strip(),
+            (dados.get("lembrete") or "").strip(),
+            (dados.get("observacoes") or "").strip(),
+            now(),
+        ),
+    )
+    conn.commit()
+    reuniao = conn.execute(
+        "SELECT * FROM reunioes WHERE id = ?", (cur.lastrowid,)
+    ).fetchone()
+    conn.close()
+    registrar_log("agendou", "reunião", titulo, "Data: " + data)
+    return jsonify(dict(reuniao)), 201
+
+@app.route("/api/reunioes/<int:reuniao_id>", methods=["DELETE"])
+@login_required
+def excluir_reuniao(reuniao_id):
+    conn = get_connection()
+    r = conn.execute(
+        "SELECT * FROM reunioes WHERE id = ? AND user_id = ?",
+        (reuniao_id, session["user_id"]),
+    ).fetchone()
+    conn.execute(
+        "DELETE FROM reunioes WHERE id = ? AND user_id = ?",
+        (reuniao_id, session["user_id"]),
+    )
+    conn.commit()
+    conn.close()
+    if r:
+        registrar_log("excluiu", "reunião", r["titulo"], "")
+    return jsonify({"ok": True})
+
+@app.route("/api/investimentos", methods=["GET"])
+@login_required
+def listar_investimentos():
+    conn = get_connection()
+    rows = conn.execute(
+        "SELECT * FROM investimentos WHERE user_id = ? ORDER BY criado_em DESC",
+        (session["user_id"],),
+    ).fetchall()
+    conn.close()
+    return jsonify([dict(r) for r in rows])
+
+@app.route("/api/investimentos", methods=["POST"])
+@login_required
+def criar_investimento():
+    dados = request.get_json() or {}
+    nome = (dados.get("nome") or "").strip()
+    if not nome:
+        return jsonify({"erro": "Informe o nome do investimento."}), 400
+
+    status = dados.get("status")
+    if status not in ("ativo", "encerrado"):
+        status = "ativo"
+
+    conn = get_connection()
+    cur = conn.execute(
+        """INSERT INTO investimentos
+           (user_id, nome, tipo, plataforma, valor_investido, valor_atual,
+            data_aplicacao, status, observacoes, criado_em)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        (
+            session["user_id"],
+            nome,
+            (dados.get("tipo") or "").strip(),
+            (dados.get("plataforma") or "").strip(),
+            parse_float(dados.get("valor_investido")),
+            parse_float(dados.get("valor_atual")),
+            dados.get("data_aplicacao") or "",
+            status,
+            (dados.get("observacoes") or "").strip(),
+            now(),
+        ),
+    )
+    conn.commit()
+    inv = conn.execute(
+        "SELECT * FROM investimentos WHERE id = ?", (cur.lastrowid,)
+    ).fetchone()
+    conn.close()
+    registrar_log("investiu", "investimento", nome, "Aplicado: R$ " + f"{parse_float(dados.get('valor_investido')):,.2f}".replace(",", "X").replace(".", ",").replace("X", "."))
+    return jsonify(dict(inv)), 201
+
+@app.route("/api/investimentos/<int:investimento_id>", methods=["PUT"])
+@login_required
+def editar_investimento(investimento_id):
+    conn = get_connection()
+    inv = conn.execute(
+        "SELECT * FROM investimentos WHERE id = ? AND user_id = ?",
+        (investimento_id, session["user_id"]),
+    ).fetchone()
+    if not inv:
+        conn.close()
+        return jsonify({"erro": "Investimento não encontrado."}), 404
+    conn.close()
+
+    dados = request.get_json(silent=True) or {}
+    nome = (dados.get("nome") or inv["nome"]).strip() or inv["nome"]
+    status = dados.get("status")
+    if status not in ("ativo", "encerrado"):
+        status = inv["status"]
+
+    conn = get_connection()
+    conn.execute(
+        """UPDATE investimentos SET nome=?, tipo=?, plataforma=?, valor_investido=?,
+           valor_atual=?, data_aplicacao=?, status=?, observacoes=? WHERE id = ? AND user_id = ?""",
+        (
+            nome,
+            (dados.get("tipo") or "").strip(),
+            (dados.get("plataforma") or "").strip(),
+            parse_float(dados.get("valor_investido")) if dados.get("valor_investido") not in (None, "") else inv["valor_investido"],
+            parse_float(dados.get("valor_atual")) if dados.get("valor_atual") not in (None, "") else inv["valor_atual"],
+            dados.get("data_aplicacao") if dados.get("data_aplicacao") is not None else inv["data_aplicacao"],
+            status,
+            (dados.get("observacoes") or "").strip(),
+            investimento_id,
+            session["user_id"],
+        ),
+    )
+    conn.commit()
+    atualizado = conn.execute(
+        "SELECT * FROM investimentos WHERE id = ?", (investimento_id,)
+    ).fetchone()
+    conn.close()
+    registrar_log("editou", "investimento", nome, "")
+    return jsonify(dict(atualizado))
+
+@app.route("/api/investimentos/<int:investimento_id>", methods=["DELETE"])
+@login_required
+def excluir_investimento(investimento_id):
+    conn = get_connection()
+    inv = conn.execute(
+        "SELECT * FROM investimentos WHERE id = ? AND user_id = ?",
+        (investimento_id, session["user_id"]),
+    ).fetchone()
+    conn.execute(
+        "DELETE FROM investimentos WHERE id = ? AND user_id = ?",
+        (investimento_id, session["user_id"]),
+    )
+    conn.commit()
+    conn.close()
+    if inv:
+        registrar_log("excluiu", "investimento", inv["nome"], "")
+    return jsonify({"ok": True})
+
+@app.route("/api/contatos", methods=["GET"])
+@login_required
+def listar_contatos():
+    conn = get_connection()
+    rows = conn.execute(
+        "SELECT * FROM contatos WHERE user_id = ? ORDER BY nome ASC",
+        (session["user_id"],),
+    ).fetchall()
+    conn.close()
+    return jsonify([dict(r) for r in rows])
+
+@app.route("/api/contatos", methods=["POST"])
+@login_required
+def criar_contato():
+    dados = dados_ou_form()
+    nome = (dados.get("nome") or "").strip()
+    if not nome:
+        return jsonify({"erro": "Informe o nome do contato."}), 400
+
+    foto = salvar_foto(request.files.get("foto"))
+
+    conn = get_connection()
+    cur = conn.execute(
+        """INSERT INTO contatos
+           (user_id, nome, relacao, empresa, telefone, email, rede_social,
+            cidade, observacoes, foto, criado_em)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        (
+            session["user_id"],
+            nome,
+            (dados.get("relacao") or "").strip(),
+            (dados.get("empresa") or "").strip(),
+            (dados.get("telefone") or "").strip(),
+            (dados.get("email") or "").strip(),
+            (dados.get("rede_social") or "").strip(),
+            (dados.get("cidade") or "").strip(),
+            (dados.get("observacoes") or "").strip(),
+            foto,
+            now(),
+        ),
+    )
+    conn.commit()
+    contato = conn.execute(
+        "SELECT * FROM contatos WHERE id = ?", (cur.lastrowid,)
+    ).fetchone()
+    conn.close()
+    registrar_log("adicionou", "contato", nome, (dados.get("relacao") or "").strip())
+    return jsonify(dict(contato)), 201
+
+@app.route("/api/contatos/<int:contato_id>", methods=["PUT"])
+@login_required
+def editar_contato(contato_id):
+    conn = get_connection()
+    contato = conn.execute(
+        "SELECT * FROM contatos WHERE id = ? AND user_id = ?",
+        (contato_id, session["user_id"]),
+    ).fetchone()
+    if not contato:
+        conn.close()
+        return jsonify({"erro": "Contato não encontrado."}), 404
+    conn.close()
+
+    dados = dados_ou_form()
+    nome = (dados.get("nome") or contato["nome"]).strip() or contato["nome"]
+
+    foto_nova = salvar_foto(request.files.get("foto"))
+    foto = foto_nova if foto_nova else contato["foto"]
+
+    conn = get_connection()
+    conn.execute(
+        """UPDATE contatos SET nome=?, relacao=?, empresa=?, telefone=?, email=?,
+           rede_social=?, cidade=?, observacoes=?, foto=? WHERE id = ? AND user_id = ?""",
+        (
+            nome,
+            (dados.get("relacao") or "").strip() if "relacao" in dados else contato["relacao"],
+            (dados.get("empresa") or "").strip(),
+            (dados.get("telefone") or "").strip(),
+            (dados.get("email") or "").strip(),
+            (dados.get("rede_social") or "").strip(),
+            (dados.get("cidade") or "").strip(),
+            (dados.get("observacoes") or "").strip(),
+            foto,
+            contato_id,
+            session["user_id"],
+        ),
+    )
+    conn.commit()
+    atualizado = conn.execute(
+        "SELECT * FROM contatos WHERE id = ?", (contato_id,)
+    ).fetchone()
+    conn.close()
+    registrar_log("editou", "contato", nome, "")
+    return jsonify(dict(atualizado))
+
+@app.route("/api/contatos/<int:contato_id>", methods=["DELETE"])
+@login_required
+def excluir_contato(contato_id):
+    conn = get_connection()
+    contato = conn.execute(
+        "SELECT * FROM contatos WHERE id = ? AND user_id = ?",
+        (contato_id, session["user_id"]),
+    ).fetchone()
+    if contato and contato["foto"]:
+        caminho = os.path.join(FOTOS_DIR, contato["foto"])
+        if os.path.exists(caminho):
+            os.remove(caminho)
+    conn.execute(
+        "UPDATE transacoes SET contato_id = NULL WHERE contato_id = ? AND user_id = ?",
+        (contato_id, session["user_id"]),
+    )
+    conn.execute(
+        "DELETE FROM contatos WHERE id = ? AND user_id = ?",
+        (contato_id, session["user_id"]),
+    )
+    conn.commit()
+    conn.close()
+    if contato:
+        registrar_log("removeu", "contato", contato["nome"], "")
+    return jsonify({"ok": True})
+
+TIPOS_ENTIDADE = {"negocio", "contato", "investimento", "funcionario", "veiculo"}
+
+@app.route("/api/vinculos", methods=["GET"])
+@login_required
+def listar_vinculos():
+    mes = request.args.get("mes") or datetime.now().strftime("%Y-%m")
+    conn = get_connection()
+    rows = conn.execute(
+        """SELECT v.*,
+           COALESCE((SELECT SUM(t.valor) FROM transacoes t
+                     WHERE t.user_id = v.user_id AND t.tipo = 'receita'
+                       AND t.contato_id = (CASE
+                         WHEN v.entidade_a_tipo = 'contato' THEN v.entidade_a_id
+                         WHEN v.entidade_b_tipo = 'contato' THEN v.entidade_b_id
+                         ELSE -1 END)
+                       AND substr(t.data, 1, 7) = ?), 0) AS realizado_mes
+           FROM vinculos v WHERE v.user_id = ? ORDER BY v.criado_em DESC""",
+        (mes, session["user_id"]),
+    ).fetchall()
+    conn.close()
+    return jsonify([dict(r) for r in rows])
+
+@app.route("/api/vinculos", methods=["POST"])
+@login_required
+def criar_vinculo():
+    dados = request.get_json() or {}
+
+    a_tipo = (dados.get("entidade_a_tipo") or "").strip()
+    b_tipo = (dados.get("entidade_b_tipo") or "").strip()
+    try:
+        a_id = int(dados.get("entidade_a_id"))
+        b_id = int(dados.get("entidade_b_id"))
+    except (TypeError, ValueError):
+        return jsonify({"erro": "Selecione as duas entidades para vincular."}), 400
+
+    if a_tipo not in TIPOS_ENTIDADE or b_tipo not in TIPOS_ENTIDADE:
+        return jsonify({"erro": "Tipo de entidade inválido."}), 400
+    if a_tipo == b_tipo and a_id == b_id:
+        return jsonify({"erro": "Escolha entidades diferentes para vincular."}), 400
+
+    tabelas = {
+        "negocio": "negocios",
+        "contato": "contatos",
+        "investimento": "investimentos",
+        "funcionario": "funcionarios",
+        "veiculo": "veiculos",
+    }
+
+    conn = get_connection()
+    for tipo, eid in ((a_tipo, a_id), (b_tipo, b_id)):
+        existe = conn.execute(
+            f"SELECT id FROM {tabelas[tipo]} WHERE id = ? AND user_id = ?",
+            (eid, session["user_id"]),
+        ).fetchone()
+        if not existe:
+            conn.close()
+            return jsonify({"erro": "Entidade não encontrada: " + tipo + "."}), 404
+
+    cur = conn.execute(
+        """INSERT INTO vinculos
+           (user_id, entidade_a_tipo, entidade_a_id, entidade_b_tipo, entidade_b_id,
+            relacao, valor, observacoes, criado_em)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        (
+            session["user_id"],
+            a_tipo,
+            a_id,
+            b_tipo,
+            b_id,
+            (dados.get("relacao") or "").strip(),
+            parse_float(dados.get("valor")),
+            (dados.get("observacoes") or "").strip(),
+            now(),
+        ),
+    )
+    conn.commit()
+    vinculo = conn.execute(
+        "SELECT * FROM vinculos WHERE id = ?", (cur.lastrowid,)
+    ).fetchone()
+    conn.close()
+    registrar_log("vinculou", "vínculo", dados.get("relacao") or "entidades", "Entre " + a_tipo + " #" + str(a_id) + " e " + b_tipo + " #" + str(b_id))
+    return jsonify(dict(vinculo)), 201
+
+@app.route("/api/vinculos/<int:vinculo_id>", methods=["DELETE"])
+@login_required
+def excluir_vinculo(vinculo_id):
+    conn = get_connection()
+    v = conn.execute(
+        "SELECT * FROM vinculos WHERE id = ? AND user_id = ?",
+        (vinculo_id, session["user_id"]),
+    ).fetchone()
+    conn.execute(
+        "DELETE FROM vinculos WHERE id = ? AND user_id = ?",
+        (vinculo_id, session["user_id"]),
+    )
+    conn.commit()
+    conn.close()
+    if v:
+        registrar_log("removeu", "vínculo", v["relacao"] or "", "")
+    return jsonify({"ok": True})
+
+@app.route("/api/logs", methods=["GET"])
+@login_required
+def listar_logs():
+    limite = request.args.get("limite", 300, type=int)
+    entidade = request.args.get("entidade")
+    busca = (request.args.get("busca") or "").strip()
+
+    sql = """SELECT l.* FROM logs l WHERE l.user_id = ?"""
+    params = [session["user_id"]]
+
+    if entidade:
+        sql += " AND l.entidade = ?"
+        params.append(entidade)
+    if busca:
+        sql += " AND (l.nome LIKE ? OR l.detalhes LIKE ? OR l.acao LIKE ?)"
+        like = "%" + busca + "%"
+        params.extend([like, like, like])
+
+    sql += " ORDER BY l.id DESC LIMIT ?"
+    params.append(min(limite, 1000))
+
+    conn = get_connection()
+    rows = conn.execute(sql, params).fetchall()
+    total = conn.execute(
+        "SELECT COUNT(*) AS qtd FROM logs WHERE user_id = ?", (session["user_id"],)
+    ).fetchone()["qtd"]
+    conn.close()
+    return jsonify({"total": total, "registros": [dict(r) for r in rows]})
+
+TABELAS_BACKUP = [
+    "negocios", "contatos", "investimentos", "funcionarios",
+    "veiculos", "reunioes", "transacoes", "pontos", "vinculos",
+]
+
+@app.route("/api/backup")
+@login_required
+def baixar_backup():
+    conn = get_connection()
+    dados = {}
+    for tabela in TABELAS_BACKUP:
+        rows = conn.execute(
+            "SELECT * FROM {} WHERE user_id = ?".format(tabela),
+            (session["user_id"],),
+        ).fetchall()
+        dados[tabela] = [dict(r) for r in rows]
+    conn.close()
+
+    payload = {
+        "app": "Gestão Orus",
+        "versao": 1,
+        "exportado_em": now(),
+        "dados": dados,
+    }
+    nome = "backup-orus-" + datetime.now().strftime("%Y%m%d-%H%M%S") + ".json"
+    return Response(
+        json.dumps(payload, ensure_ascii=False, indent=2),
+        mimetype="application/json",
+        headers={"Content-Disposition": "attachment; filename=" + nome},
+    )
+
+@app.route("/api/exportar/transacoes")
+@login_required
+def exportar_transacoes_csv():
+    conn = get_connection()
+    rows = conn.execute(
+        """SELECT t.data, t.tipo, t.categoria,
+                  COALESCE(n.nome, 'Geral') AS negocio_nome,
+                  COALESCE(c.nome, '') AS contato_nome,
+                  t.descricao, t.valor
+           FROM transacoes t
+           LEFT JOIN negocios n ON n.id = t.negocio_id
+           LEFT JOIN contatos c ON c.id = t.contato_id
+           WHERE t.user_id = ?
+           ORDER BY t.data DESC, t.id DESC""",
+        (session["user_id"],),
+    ).fetchall()
+    conn.close()
+
+    saida = io.StringIO()
+    writer = csv.writer(saida, delimiter=";")
+    writer.writerow(["Data", "Tipo", "Categoria", "Negócio", "Cliente/Contato", "Descrição", "Valor"])
+    for r in rows:
+        writer.writerow([
+            formatar_data_br(r["data"]),
+            "Receita" if r["tipo"] == "receita" else "Despesa",
+            r["categoria"],
+            r["negocio_nome"],
+            r["contato_nome"],
+            r["descricao"],
+            f"{r['valor']:.2f}".replace(".", ","),
+        ])
+
+    return Response(
+        "\ufeff" + saida.getvalue(),
+        mimetype="text/csv; charset=utf-8",
+        headers={"Content-Disposition": "attachment; filename=transacoes-orus.csv"},
+    )
+
+def formatar_data_br(data):
+    if not data or len(data) < 10:
+        return data or ""
+    p = data.split("-")
+    return "{}/{}/{}".format(p[2], p[1], p[0])
+
+@app.route("/api/restaurar", methods=["POST"])
+@login_required
+def restaurar_backup():
+    arquivo = request.files.get("arquivo")
+    if not arquivo or not arquivo.filename:
+        return jsonify({"erro": "Selecione um arquivo de backup."}), 400
+
+    try:
+        conteudo = json.loads(arquivo.read().decode("utf-8"))
+        dados = conteudo["dados"]
+        if not isinstance(dados, dict):
+            raise ValueError()
+    except Exception:
+        return jsonify({"erro": "Arquivo de backup inválido."}), 400
+
+    conn = get_connection()
+    cur = conn.cursor()
+
+    colunas = {}
+    for tabela in TABELAS_BACKUP:
+        colunas[tabela] = [r[1] for r in cur.execute("PRAGMA table_info({})".format(tabela)).fetchall()]
+        cur.execute("DELETE FROM {} WHERE user_id = ?".format(tabela), (session["user_id"],))
+
+    def inserir(tabela, linhas):
+        mapa = {}
+        cols_validas = [c for c in colunas[tabela] if c != "id"]
+        for linha in linhas:
+            valores = {c: linha[c] for c in cols_validas if c in linha}
+            valores["user_id"] = session["user_id"]
+            cs = ",".join(valores.keys())
+            qs = ",".join("?" for _ in valores)
+            cur.execute(
+                "INSERT INTO {} ({}) VALUES ({})".format(tabela, cs, qs),
+                list(valores.values()),
+            )
+            mapa[linha.get("id")] = cur.lastrowid
+        return mapa
+
+    mapas = {}
+    for tabela in ["negocios", "contatos", "investimentos", "funcionarios", "veiculos", "reunioes"]:
+        mapas[tabela] = inserir(tabela, dados.get(tabela, []))
+
+    tipo_para_tabela = {
+        "negocio": "negocios",
+        "contato": "contatos",
+        "investimento": "investimentos",
+        "funcionario": "funcionarios",
+        "veiculo": "veiculos",
+    }
+
+    total = 0
+    for t in dados.get("transacoes", []):
+        valores = {c: t[c] for c in colunas["transacoes"] if c != "id" and c in t and c != "user_id"}
+        valores["user_id"] = session["user_id"]
+        negocio_velho = valores.pop("negocio_id", None)
+        contato_velho = valores.pop("contato_id", None)
+        valores["negocio_id"] = mapas["negocios"].get(negocio_velho) if negocio_velho else None
+        valores["contato_id"] = mapas["contatos"].get(contato_velho) if contato_velho else None
+        cs = ",".join(valores.keys())
+        qs = ",".join("?" for _ in valores)
+        cur.execute(
+            "INSERT INTO transacoes ({}) VALUES ({})".format(cs, qs),
+            list(valores.values()),
+        )
+        total += 1
+
+    for p in dados.get("pontos", []):
+        valores = {c: p[c] for c in colunas["pontos"] if c != "id" and c in p and c != "user_id"}
+        func_velho = valores.pop("funcionario_id", None)
+        valores["funcionario_id"] = mapas["funcionarios"].get(func_velho)
+        valores["user_id"] = session["user_id"]
+        cs = ",".join(valores.keys())
+        qs = ",".join("?" for _ in valores)
+        cur.execute(
+            "INSERT INTO pontos ({}) VALUES ({})".format(cs, qs),
+            list(valores.values()),
+        )
+
+    for v in dados.get("vinculos", []):
+        mapa_a = mapas.get(tipo_para_tabela.get(v.get("entidade_a_tipo"), ""), {})
+        mapa_b = mapas.get(tipo_para_tabela.get(v.get("entidade_b_tipo"), ""), {})
+        novo_a = mapa_a.get(v.get("entidade_a_id"))
+        novo_b = mapa_b.get(v.get("entidade_b_id"))
+        if not novo_a or not novo_b:
+            continue
+        cur.execute(
+            """INSERT INTO vinculos (user_id, entidade_a_tipo, entidade_a_id, entidade_b_tipo,
+               entidade_b_id, relacao, valor, observacoes, criado_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (
+                session["user_id"],
+                v.get("entidade_a_tipo"), novo_a,
+                v.get("entidade_b_tipo"), novo_b,
+                v.get("relacao") or "", parse_float(v.get("valor")),
+                v.get("observacoes") or "", now(),
+            ),
+        )
+        total += 1
+
+    conn.commit()
+    conn.close()
+
+    registrar_log("restaurou", "backup", "", "{} registros restaurados".format(total))
+    return jsonify({"ok": True, "mensagem": "Backup restaurado com sucesso!"})
+
+@app.route("/anexos/<path:nome>")
+def servir_anexo(nome):
+    return send_from_directory(ANEXOS_DIR, nome, as_attachment=False)
+
+@app.route("/api/negocios/<int:negocio_id>/anexos", methods=["POST"])
+@login_required
+def enviar_anexo(negocio_id):
+    conn = get_connection()
+    negocio = conn.execute(
+        "SELECT id FROM negocios WHERE id = ? AND user_id = ?",
+        (negocio_id, session["user_id"]),
+    ).fetchone()
+    if not negocio:
+        conn.close()
+        return jsonify({"erro": "Negócio não encontrado."}), 404
+    conn.close()
+
+    arquivo = request.files.get("arquivo")
+    ext = (arquivo.filename.rsplit(".", 1)[-1].lower() if arquivo and "." in arquivo.filename else "")
+    if not arquivo or not arquivo.filename:
+        return jsonify({"erro": "Selecione um arquivo."}), 400
+    if ext not in ALLOWED_ANEXO:
+        return jsonify({"erro": "Formato não permitido (use PDF ou imagem)."}), 400
+
+    os.makedirs(ANEXOS_DIR, exist_ok=True)
+    nome_seguro = secure_filename(arquivo.filename)
+    caminho_final = datetime.now().strftime("%Y%m%d%H%M%S%f") + "_" + nome_seguro
+    arquivo.save(os.path.join(ANEXOS_DIR, caminho_final))
+
+    conn = get_connection()
+    cur = conn.execute(
+        "INSERT INTO anexos (user_id, negocio_id, nome_arquivo, caminho, criado_em) VALUES (?, ?, ?, ?, ?)",
+        (session["user_id"], negocio_id, arquivo.filename, caminho_final, now()),
+    )
+    conn.commit()
+    anexo = conn.execute("SELECT id, nome_arquivo, criado_em FROM anexos WHERE id = ?", (cur.lastrowid,)).fetchone()
+    conn.close()
+    registrar_log("anexou", "negócio", arquivo.filename, "")
+    return jsonify(dict(anexo)), 201
+
+@app.route("/api/anexos/<int:anexo_id>", methods=["DELETE"])
+@login_required
+def excluir_anexo(anexo_id):
+    conn = get_connection()
+    anexo = conn.execute(
+        "SELECT * FROM anexos WHERE id = ? AND user_id = ?",
+        (anexo_id, session["user_id"]),
+    ).fetchone()
+    if not anexo:
+        conn.close()
+        return jsonify({"erro": "Anexo não encontrado."}), 404
+    conn.execute("DELETE FROM anexos WHERE id = ?", (anexo_id,))
+    conn.commit()
+    conn.close()
+    caminho = os.path.join(ANEXOS_DIR, anexo["caminho"])
+    if os.path.exists(caminho):
+        os.remove(caminho)
+    return jsonify({"ok": True})
+
+def somar_um_mes(data_str):
+    ano, mes, dia = int(data_str[:4]), int(data_str[5:7]), int(data_str[8:10])
+    mes += 1
+    if mes > 12:
+        mes = 1
+        ano += 1
+    ultimo = [31, 29 if ano % 4 == 0 and (ano % 100 != 0 or ano % 400 == 0) else 28,
+              31, 30, 31, 30, 31, 31, 30, 31, 30, 31][mes - 1]
+    return "%04d-%02d-%02d" % (ano, mes, min(dia, ultimo))
+
+def processar_recorrentes(user_id):
+    """Gera automaticamente as parcelas recorrentes vencidas até hoje."""
+    conn = get_connection()
+    rows = conn.execute(
+        "SELECT * FROM transacoes WHERE user_id = ? AND recorrente = 1",
+        (user_id,),
+    ).fetchall()
+
+    grupos = {}
+    for r in rows:
+        desc = (r["descricao"] or "").replace(" (recorrente)", "")
+        chave = (r["tipo"], r["categoria"], round(float(r["valor"]), 2), desc,
+                 r["negocio_id"], r["contato_id"])
+        atual = grupos.get(chave)
+        if not atual or r["data"] > atual["data"]:
+            grupos[chave] = r
+
+    hoje_s = datetime.now().strftime("%Y-%m-%d")
+    geradas = 0
+    for chave, ultima in grupos.items():
+        data_atual = ultima["data"]
+        for _ in range(36):
+            proxima = somar_um_mes(data_atual)
+            if proxima > hoje_s:
+                break
+            dup = conn.execute(
+                """SELECT id FROM transacoes WHERE user_id = ? AND data = ? AND tipo = ?
+                   AND categoria = ? AND ABS(valor - ?) < 0.005 LIMIT 1""",
+                (user_id, proxima, chave[0], chave[1], chave[2]),
+            ).fetchone()
+            if not dup:
+                conn.execute(
+                    """INSERT INTO transacoes
+                       (user_id, negocio_id, tipo, categoria, descricao, valor, data, criado_em, contato_id, recorrente)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)""",
+                    (user_id, chave[4], chave[0], chave[1],
+                     chave[3] + " (recorrente)", chave[2], proxima, now(), chave[5]),
+                )
+                geradas += 1
+            data_atual = proxima
+
+    conn.commit()
+    conn.close()
+    return geradas
+
+def salvar_metrica_diaria(user_id):
+    """Tira uma foto diária das métricas — alimenta a base histórica da IA."""
+    conn = get_connection()
+    mes = datetime.now().strftime("%Y-%m")
+    hoje_s = datetime.now().strftime("%Y-%m-%d")
+    agg = conn.execute(
+        """SELECT COALESCE(SUM(CASE WHEN tipo='receita' THEN valor END), 0) AS rec,
+                  COALESCE(SUM(CASE WHEN tipo='despesa' THEN valor END), 0) AS desp
+           FROM transacoes WHERE user_id = ? AND substr(data, 1, 7) = ?""",
+        (user_id, mes),
+    ).fetchone()
+    contagens = {}
+    for t in ("negocios", "contatos", "vinculos"):
+        contagens[t] = conn.execute(
+            "SELECT COUNT(*) AS q FROM {} WHERE user_id = ?".format(t), (user_id,)
+        ).fetchone()["q"]
+    contratos = conn.execute(
+        "SELECT COALESCE(SUM(valor), 0) AS v FROM vinculos WHERE user_id = ?",
+        (user_id,),
+    ).fetchone()["v"]
+
+    conn.execute("DELETE FROM metricas WHERE user_id = ? AND data = ?", (user_id, hoje_s))
+    conn.execute(
+        """INSERT INTO metricas (user_id, data, receitas_mes, despesas_mes, negocios,
+                                 contatos, vinculos, contratos_valor, criado_em)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        (user_id, hoje_s, agg["rec"], agg["desp"], contagens["negocios"],
+         contagens["contatos"], contagens["vinculos"], contratos, now()),
+    )
+    conn.commit()
+    conn.close()
+
+@app.route("/api/motor/executar", methods=["POST"])
+@login_required
+def motor_executar():
+    uid = session["user_id"]
+    geradas = processar_recorrentes(uid)
+    salvar_metrica_diaria(uid)
+    return jsonify({"ok": True, "recorrentes_geradas": geradas})
+
+def sem_acento(texto):
+    return "".join(
+        c for c in unicodedata.normalize("NFD", texto)
+        if unicodedata.category(c) != "Mn"
+    )
+
+@app.route("/api/ia/insights")
+@login_required
+def ia_insights():
+    uid = session["user_id"]
+    conn = get_connection()
+    hoje_dt = datetime.now()
+    mes = hoje_dt.strftime("%Y-%m")
+    dia = hoje_dt.day
+    dias_no_mes = calendar.monthrange(hoje_dt.year, hoje_dt.month)[1]
+
+    insights = []
+
+    metas = conn.execute(
+        "SELECT nome, meta_mensal FROM negocios WHERE user_id = ? AND meta_mensal > 0",
+        (uid,),
+    ).fetchall()
+    for m in metas:
+        rec = conn.execute(
+            """SELECT COALESCE(SUM(valor), 0) AS v FROM transacoes
+               WHERE user_id = ? AND tipo = 'receita' AND negocio_id IN
+               (SELECT id FROM negocios WHERE user_id = ? AND nome = ?)
+               AND substr(data, 1, 7) = ?""",
+            (uid, uid, m["nome"], mes),
+        ).fetchone()["v"]
+        meta = float(m["meta_mensal"])
+        if rec >= meta:
+            insights.append({"nivel": "ok", "icone": "&#127942;", "titulo": "Meta batida: " + m["nome"],
+                             "texto": f"Faturou {fmt_br(rec)} — meta era {fmt_br(meta)}. Hora de subir a meta?"})
+        else:
+            projecao = (rec / dia) * dias_no_mes if dia > 0 else 0
+            pct = (rec / meta) * 100 if meta else 0
+            if projecao < meta * 0.85:
+                insights.append({"nivel": "critico", "icone": "&#9888;",
+                                 "titulo": "Meta em risco: " + m["nome"],
+                                 "texto": f"Vai {fmt_br(rec)} ({pct:.0f}% da meta) e a projeção do mês fecha em {fmt_br(projecao)}. Faltam {dias_no_mes - dia} dias."})
+            elif dia > 15 and pct < 50:
+                insights.append({"nivel": "atencao", "icone": "&#9203;",
+                                 "titulo": "Meta lenta: " + m["nome"],
+                                 "texto": f"Só {pct:.0f}% da meta com o mês adiantado. Precisa de {fmt_br(meta - rec)} nos próximos {dias_no_mes - dia} dias."})
+
+    atrasados = []
+    vinculos = conn.execute(
+        "SELECT * FROM vinculos WHERE user_id = ? AND valor > 0", (uid,)
+    ).fetchall()
+    for v in vinculos:
+        if v["relacao"] not in ("Presta serviço para", "É cliente de", "Recebe dinheiro de"):
+            continue
+        cid = v["entidade_a_id"] if v["entidade_a_tipo"] == "contato" else (
+            v["entidade_b_id"] if v["entidade_b_tipo"] == "contato" else None)
+        if not cid:
+            continue
+        realizado = conn.execute(
+            """SELECT COALESCE(SUM(valor), 0) AS s FROM transacoes
+               WHERE user_id = ? AND contato_id = ? AND tipo = 'receita' AND substr(data, 1, 7) = ?""",
+            (uid, cid, mes),
+        ).fetchone()["s"]
+        if realizado <= 0 and dia >= 8:
+            nome = conn.execute("SELECT nome FROM contatos WHERE id = ?", (cid,)).fetchone()
+            if nome:
+                atrasados.append(nome["nome"])
+    if atrasados:
+        insights.append({"nivel": "critico", "icone": "&#128176;",
+                         "titulo": f"{len(atrasados)} cliente(s) sem pagar este mês",
+                         "texto": "Sem receita registrada até dia " + str(dia) + ": " + ", ".join(atrasados[:4]) + ". Vale cobrar!"})
+
+    mes_ant = somar_um_mes(mes + "-01")[:7]
+    cat_atual = conn.execute(
+        """SELECT categoria, SUM(valor) AS t FROM transacoes
+           WHERE user_id = ? AND tipo = 'despesa' AND substr(data, 1, 7) = ?
+           GROUP BY categoria""", (uid, mes)).fetchall()
+    for c in cat_atual:
+        anterior = conn.execute(
+            """SELECT COALESCE(SUM(valor), 0) AS t FROM transacoes
+               WHERE user_id = ? AND tipo='despesa' AND categoria=? AND substr(data,1,7)=?""",
+            (uid, c["categoria"], mes_ant)).fetchone()["t"]
+        if anterior > 0 and c["t"] > anterior * 1.4 and dia >= 10:
+            insights.append({"nivel": "atencao", "icone": "&#128200;",
+                             "titulo": "Gasto subindo: " + c["categoria"],
+                             "texto": f"Já vai {fmt_br(c['t'])} neste mês vs {fmt_br(anterior)} no mês passado ({((c['t']/anterior)-1)*100:.0f}% maior). Confere se está tudo certo."})
+
+    for n in conn.execute("SELECT id, nome FROM negocios WHERE user_id = ?", (uid,)).fetchall():
+        ultima = conn.execute(
+            """SELECT MAX(data) AS d FROM transacoes
+               WHERE user_id = ? AND negocio_id = ?""", (uid, n["id"])).fetchone()["d"]
+        if ultima:
+            dias_parado = (hoje_dt - datetime.strptime(ultima, "%Y-%m-%d")).days
+            if dias_parado >= 45:
+                insights.append({"nivel": "atencao", "icone": "&#128164;",
+                                 "titulo": "Negócio quieto: " + n["nome"],
+                                 "texto": f"{dias_parado} dias sem nenhum lançamento. Tá operando ou precisa de atenção?"})
+
+    ruins = conn.execute(
+        """SELECT nome, valor_investido, valor_atual FROM investimentos
+           WHERE user_id = ? AND status != 'encerrado' AND valor_atual > 0
+           AND valor_atual < valor_investido * 0.9""", (uid,)).fetchall()
+    for i in ruins:
+        pct = (i["valor_atual"] / i["valor_investido"] - 1) * 100
+        insights.append({"nivel": "critico", "icone": "&#128201;",
+                         "titulo": "Investimento caindo: " + i["nome"],
+                         "texto": f"{pct:.0f}% abaixo do aplicado ({fmt_br(i['valor_investido'])} → {fmt_br(i['valor_atual'])}). Reavalia a posição."})
+
+    if not insights:
+        insights.append({"nivel": "ok", "icone": "&#9989;",
+                         "titulo": "Tudo sob controle!",
+                         "texto": "Nenhum alerta encontrado hoje. Metas, clientes, gastos e investimentos estão saudáveis."})
+
+    conn.close()
+    return jsonify(insights)
+
+def fmt_br(v):
+    return ("R$ {:,.2f}".format(float(v))).replace(",", "X").replace(".", ",").replace("X", ".")
+
+@app.route("/api/ia/perguntar", methods=["POST"])
+@login_required
+def ia_perguntar():
+    uid = session["user_id"]
+    dados = request.get_json() or {}
+    pergunta = sem_acento((dados.get("pergunta") or "").lower())
+    conn = get_connection()
+
+    mes_passado_ref = any(p in pergunta for p in ["mes passado", "mes anterior", "ultimo mes"])
+    mes = somar_um_mes(datetime.now().strftime("%Y-%m") + "-01")[:7] if mes_passado_ref \
+        else datetime.now().strftime("%Y-%m")
+    nome_periodo = "no mês passado" if mes_passado_ref else "este mês"
+
+    def soma(tipo):
+        return conn.execute(
+            "SELECT COALESCE(SUM(valor), 0) AS v FROM transacoes WHERE user_id=? AND tipo=? AND substr(data,1,7)=?",
+            (uid, tipo, mes)).fetchone()["v"]
+
+    def conta(tabela):
+        return conn.execute(
+            "SELECT COUNT(*) AS q FROM {} WHERE user_id = ?".format(tabela), (uid,)).fetchone()["q"]
+
+    resposta = None
+
+    if any(p in pergunta for p in ["faturei", "faturamento", "receita", "recebi", "vendi"]):
+        resposta = f"Você faturou **{fmt_br(soma('receita'))}** {nome_periodo}."
+    elif any(p in pergunta for p in ["gastei", "gasto", "despesa", "despesas"]):
+        resposta = f"Você gastou **{fmt_br(soma('despesa'))}** {nome_periodo}."
+    elif any(p in pergunta for p in ["saldo", "lucro", "lucratividade", "sobrou"]):
+        rec, desp = soma("receita"), soma("despesa")
+        saldo = rec - desp
+        margem = (saldo / rec * 100) if rec else 0
+        resposta = f"Saldo {nome_periodo}: **{fmt_br(saldo)}** (receitas {fmt_br(rec)} − despesas {fmt_br(desp)}), margem de **{margem:.0f}%**."
+    elif any(p in pergunta for p in ["melhor cliente", "maior cliente", "cliente mais valioso", "quem mais paga"]):
+        row = conn.execute(
+            """SELECT c.nome, SUM(t.valor) AS total FROM transacoes t
+               JOIN contatos c ON c.id = t.contato_id
+               WHERE t.user_id = ? AND t.tipo = 'receita'
+               GROUP BY c.nome ORDER BY total DESC LIMIT 1""", (uid,)).fetchone()
+        resposta = ("Seu melhor cliente é **{}**, com {} em receitas registradas.".format(row["nome"], fmt_br(row["total"]))
+                    if row else "Ainda não há receitas vinculadas a clientes. Marque o cliente ao registrar receitas!")
+    elif any(p in pergunta for p in ["negocio lucrativo", "melhor negocio", "mais lucra"]):
+        row = conn.execute(
+            """SELECT n.nome,
+                      SUM(CASE WHEN t.tipo='receita' THEN t.valor ELSE 0 END) -
+                      SUM(CASE WHEN t.tipo='despesa' THEN t.valor ELSE 0 END) AS resultado
+               FROM negocios n LEFT JOIN transacoes t ON t.negocio_id = n.id
+               WHERE n.user_id = ? GROUP BY n.id ORDER BY resultado DESC LIMIT 1""", (uid,)).fetchone()
+        resposta = ("O negócio mais lucrativo é **{}**, com resultado de {}.".format(row["nome"], fmt_br(row["resultado"]))
+                    if row else "Cadastre negócios e lançamentos para eu analisar.")
+    elif "meta" in pergunta:
+        metas = conn.execute(
+            "SELECT nome, meta_mensal FROM negocios WHERE user_id = ? AND meta_mensal > 0", (uid,)).fetchall()
+        if not metas:
+            resposta = "Você não definiu metas ainda. Defina uma meta mensal num negócio que eu monitoro pra você!"
+        else:
+            partes = []
+            for m in metas:
+                rec = conn.execute(
+                    """SELECT COALESCE(SUM(valor),0) AS v FROM transacoes
+                       WHERE user_id=? AND tipo='receita' AND negocio_id=
+                       (SELECT id FROM negocios WHERE user_id=? AND nome=?) AND substr(data,1,7)=?""",
+                    (uid, uid, m["nome"], mes)).fetchone()["v"]
+                partes.append("{}: {} de {}".format(m["nome"], fmt_br(rec), fmt_br(m["meta_mensal"])))
+            resposta = "Metas este mês — " + " · ".join(partes) + "."
+    elif any(p in pergunta for p in ["atrasado", "inadimplen", "nao pagou", "devedor"]):
+        resposta = "Abra a aba **Mapa** e veja a tabela 'Contratos e valores' — os clientes com bolinha vermelha estão sem pagar este mês. Também mostro isso na Análise Inteligente acima!"
+    elif any(p in pergunta for p in ["quantos contatos", "quantos clientes", "minha rede"]):
+        resposta = f"Você tem **{conta('contatos')} contatos** e **{conta('vinculos')} vínculos** na rede, movimentando {fmt_br(conn.execute('SELECT COALESCE(SUM(valor),0) AS v FROM vinculos WHERE user_id=?',(uid,)).fetchone()['v'])} em contratos."
+    elif any(p in pergunta for p in ["quantos funcionarios", "funcionarios", "equipe"]):
+        resposta = f"Você tem **{conta('funcionarios')} funcionários** cadastrados."
+    elif any(p in pergunta for p in ["quantos negocios", "meus negocios"]):
+        resposta = f"Você tem **{conta('negocios')} negócios** cadastrados."
+    elif any(p in pergunta for p in ["oi", "ola", "bom dia", "boa tarde", "boa noite", "eae"]):
+        resposta = ("Olá! Sou o assistente da Gestão Orus. Posso te dizer quanto você faturou, gastou, "
+                   "seu saldo, seu melhor cliente, o negócio mais lucrativo, como estão as metas... Pergunta algo!")
+    elif any(p in pergunta for p in ["ajuda", "o que voce faz", "comandos"]):
+        resposta = ("Experimente perguntar: *quanto faturei esse mês?* · *quanto gastei?* · *qual meu saldo?* · "
+                    "*quem é meu melhor cliente?* · *qual negócio mais lucrativo?* · *como estão as metas?* · "
+                    *"quantos contatos tenho?*")
+
+    if resposta is None:
+        resposta = ("Não entendi essa ainda. Tente perguntas como *quanto faturei esse mês*, "
+                    "*qual meu melhor cliente* ou *como estão as metas*. Estou aprendendo!")
+
+    conn.close()
+    return jsonify({"resposta": resposta})
+
+if __name__ == "__main__":
+    init_db()
+    app.run(host="127.0.0.1", port=5000, debug=False, threaded=True)

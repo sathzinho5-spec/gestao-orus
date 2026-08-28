@@ -1,0 +1,14 @@
+{
+  "name": "gestao-orus-desktop",
+  "version": "1.0.0",
+  "description": "Gestão Orus — aplicativo desktop",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "author": "",
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "^43.4.0"
+  }
+}

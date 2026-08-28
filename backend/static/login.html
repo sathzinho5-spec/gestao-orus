@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Gestão Orus — Login</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="login-body">
+  <div class="login-container">
+    <div class="login-logo">
+      <div class="logo-icone">O</div>
+      <h1>Gestão Orus</h1>
+      <p>Negócios, finanças, investimentos e networking</p>
+    </div>
+
+    <div class="login-card">
+      <div class="tabs">
+        <button class="tab ativa" id="tab-login">Entrar</button>
+        <button class="tab" id="tab-cadastro">Criar conta</button>
+      </div>
+
+      <form id="form-login" class="form-view" autocomplete="off">
+        <div class="campo">
+          <label for="login-usuario">Usuário</label>
+          <input type="text" id="login-usuario" placeholder="Seu usuário" required>
+        </div>
+        <div class="campo">
+          <label for="login-senha">Senha</label>
+          <input type="password" id="login-senha" placeholder="Sua senha" required>
+        </div>
+        <button type="submit" class="btn btn-primario btn-full">Entrar</button>
+      </form>
+
+      <form id="form-cadastro" class="form-view oculto" autocomplete="off">
+        <div class="campo">
+          <label for="cad-nome">Nome completo</label>
+          <input type="text" id="cad-nome" placeholder="Ex.: João da Silva" required>
+        </div>
+        <div class="campo">
+          <label for="cad-usuario">Usuário</label>
+          <input type="text" id="cad-usuario" placeholder="Escolha um usuário" required>
+        </div>
+        <div class="campo">
+          <label for="cad-senha">Senha</label>
+          <input type="password" id="cad-senha" placeholder="Mínimo 4 caracteres" required>
+        </div>
+        <button type="submit" class="btn btn-primario btn-full">Criar conta</button>
+      </form>
+
+      <div id="login-mensagem" class="mensagem"></div>
+    </div>
+  </div>
+
+  <script src="js/login.js"></script>
+</body>
+</html>
