@@ -16,6 +16,7 @@ const estado = {
   buscaInvestimentos: "",
   buscaContatos: "",
   filtroRelacao: "",
+  buscaOperacoes: "",
 };
 
 const fmtMoeda = new Intl.NumberFormat("pt-BR", {
@@ -152,6 +153,7 @@ async function carregarTudo() {
     await carregarTransacoes();
     preencherFiltros();
     renderizarTransacoes();
+    renderizarOperacoes();
     renderizarMetasDashboard();
     verificarLembretes();
   } finally {
@@ -873,6 +875,19 @@ function preencherFiltros() {
     selectContato.appendChild(opt);
   });
   if (contatoAtual) selectContato.value = contatoAtual;
+
+  const selectOpNeg = document.getElementById("filtro-op-negocio");
+  if (selectOpNeg) {
+    const atualOp = selectOpNeg.value;
+    selectOpNeg.innerHTML = '<option value="">Todos</option>';
+    estado.negocios.forEach((n) => {
+      const opt = document.createElement("option");
+      opt.value = n.id;
+      opt.textContent = n.nome;
+      selectOpNeg.appendChild(opt);
+    });
+    if (atualOp) selectOpNeg.value = atualOp;
+  }
 }
 
 async function carregarTransacoes() {
@@ -3523,6 +3538,70 @@ document.getElementById("busca-contatos").addEventListener("input", (e) => {
 document.getElementById("filtro-relacao").addEventListener("change", (e) => {
   estado.filtroRelacao = e.target.value;
   renderizarContatos();
+});
+
+function renderizarOperacoes() {
+  const totalNeg = estado.negocios.length;
+  const ativos = estado.negocios.filter((n) => n.status !== "inativo").length;
+  const totalOps = estado.transacoes.length;
+  const receitas = estado.transacoes.filter((t) => t.tipo === "receita").length;
+  const volume = estado.transacoes.reduce((s, t) => s + Number(t.valor || 0), 0);
+  const ticket = totalOps ? volume / totalOps : 0;
+  document.getElementById("op-total-negocios").textContent = totalNeg;
+  document.getElementById("op-negocios-ativos").textContent = ativos + " ativos";
+  document.getElementById("op-total-operacoes").textContent = totalOps;
+  document.getElementById("op-operacoes-receitas").textContent = receitas + " receitas";
+  document.getElementById("op-volume").textContent = fmtMoeda.format(volume);
+  document.getElementById("op-ticket").textContent = fmtMoeda.format(ticket);
+
+  const tbodyResumo = document.getElementById("tabela-operacoes-resumo");
+  tbodyResumo.innerHTML = "";
+  estado.negocios.forEach((n) => {
+    const ops = estado.transacoes.filter((t) => String(t.negocio_id) === String(n.id));
+    const rec = ops.filter((t) => t.tipo === "receita").reduce((s, t) => s + Number(t.valor || 0), 0);
+    const desp = ops.filter((t) => t.tipo === "despesa").reduce((s, t) => s + Number(t.valor || 0), 0);
+    const saldo = rec - desp;
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td>${escapeHtml(n.nome)}</td><td><span class="tag tag-${n.tipo}">${TIPOS_LABEL[n.tipo]}</span></td><td class="alinhar-direita">${ops.length}</td><td class="alinhar-direita valor-positivo">${fmtMoeda.format(rec)}</td><td class="alinhar-direita valor-negativo">${fmtMoeda.format(desp)}</td><td class="alinhar-direita ${saldo >= 0 ? "valor-positivo" : "valor-negativo"}">${fmtMoeda.format(saldo)}</td>`;
+    tbodyResumo.appendChild(tr);
+  });
+  const opsGeral = estado.transacoes.filter((t) => !t.negocio_id);
+  if (opsGeral.length) {
+    const recG = opsGeral.filter((t) => t.tipo === "receita").reduce((s, t) => s + Number(t.valor || 0), 0);
+    const despG = opsGeral.filter((t) => t.tipo === "despesa").reduce((s, t) => s + Number(t.valor || 0), 0);
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td><em>Geral (sem negócio)</em></td><td><span class="tag">Geral</span></td><td class="alinhar-direita">${opsGeral.length}</td><td class="alinhar-direita valor-positivo">${fmtMoeda.format(recG)}</td><td class="alinhar-direita valor-negativo">${fmtMoeda.format(despG)}</td><td class="alinhar-direita ${recG - despG >= 0 ? "valor-positivo" : "valor-negativo"}">${fmtMoeda.format(recG - despG)}</td>`;
+    tbodyResumo.appendChild(tr);
+  }
+
+  const tbody = document.getElementById("tabela-operacoes");
+  const vazio = document.getElementById("vazio-operacoes");
+  const filtroNeg = document.getElementById("filtro-op-negocio").value;
+  const filtroTipo = document.getElementById("filtro-op-tipo").value;
+  const termo = (estado.buscaOperacoes || "").toLowerCase();
+  let lista = estado.transacoes.slice().sort((a, b) => (b.data || "").localeCompare(a.data || ""));
+  if (filtroNeg) lista = lista.filter((t) => String(t.negocio_id) === String(filtroNeg));
+  if (filtroTipo) lista = lista.filter((t) => t.tipo === filtroTipo);
+  if (termo) lista = lista.filter((t) => (t.descricao + " " + t.categoria + " " + (t.data || "")).toLowerCase().includes(termo));
+  tbody.innerHTML = "";
+  vazio.classList.toggle("oculto", lista.length > 0);
+  lista.forEach((t) => {
+    const neg = estado.negocios.find((n) => String(n.id) === String(t.negocio_id));
+    const cliente = estado.contatos.find((c) => String(c.id) === String(t.contato_id));
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td>${formatarData(t.data)}</td><td>${neg ? escapeHtml(neg.nome) : '<span class="texto-mutado">Geral</span>'}</td><td><span class="tag tag-${t.tipo}">${t.tipo === "receita" ? "Receita" : "Despesa"}</span></td><td>${escapeHtml(t.categoria)}</td><td>${cliente ? escapeHtml(cliente.nome) : '<span class="texto-mutado">—</span>'}</td><td>${escapeHtml(t.descricao) || "&mdash;"}</td><td class="alinhar-direita ${t.tipo === "receita" ? "valor-positivo" : "valor-negativo"}">${fmtMoeda.format(t.valor)}</td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+document.getElementById("busca-operacoes").addEventListener("input", (e) => {
+  estado.buscaOperacoes = e.target.value.trim();
+  renderizarOperacoes();
+});
+document.getElementById("filtro-op-negocio").addEventListener("change", renderizarOperacoes);
+document.getElementById("filtro-op-tipo").addEventListener("change", renderizarOperacoes);
+document.getElementById("btn-operacoes-csv").addEventListener("click", () => {
+  window.location.href = "/api/exportar/transacoes";
 });
 
 document.addEventListener("keydown", (e) => {
