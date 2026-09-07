@@ -274,16 +274,27 @@ def detalhe_negocio(negocio_id):
            GROUP BY substr(data, 1, 7) ORDER BY mes ASC""",
         (negocio_id, session["user_id"]),
     ).fetchall()
+    anexos = conn.execute(
+        "SELECT id, nome_arquivo, criado_em FROM anexos WHERE negocio_id = ? AND user_id = ? ORDER BY id DESC",
+        (negocio_id, session["user_id"]),
+    ).fetchall()
+    investimentos = conn.execute(
+        """SELECT *, COALESCE(valor_investido, 0) AS v_inv
+           FROM investimentos WHERE negocio_id = ? AND user_id = ? ORDER BY data_aplicacao DESC, id DESC""",
+        (negocio_id, session["user_id"]),
+    ).fetchall()
+    total_investido = conn.execute(
+        "SELECT COALESCE(SUM(valor_investido), 0) AS t FROM investimentos WHERE negocio_id = ? AND user_id = ?",
+        (negocio_id, session["user_id"]),
+    ).fetchone()["t"]
     conn.close()
 
     dados = dict(negocio)
     dados.update(dict(stats))
     dados["por_mes"] = [dict(r) for r in por_mes]
-    anexos = conn.execute(
-        "SELECT id, nome_arquivo, criado_em FROM anexos WHERE negocio_id = ? AND user_id = ? ORDER BY id DESC",
-        (negocio_id, session["user_id"]),
-    ).fetchall()
     dados["anexos"] = [dict(a) for a in anexos]
+    dados["investimentos_vinculados"] = [dict(i) for i in investimentos]
+    dados["total_investido_negocio"] = total_investido
     return jsonify(dados)
 
 @app.route("/api/negocios/<int:negocio_id>", methods=["PUT"])
@@ -904,12 +915,20 @@ def criar_investimento():
     if status not in ("ativo", "encerrado"):
         status = "ativo"
 
+    negocio_id = dados.get("negocio_id")
     conn = get_connection()
+    if negocio_id:
+        neg = conn.execute(
+            "SELECT id FROM negocios WHERE id = ? AND user_id = ?",
+            (negocio_id, session["user_id"]),
+        ).fetchone()
+        negocio_id = neg["id"] if neg else None
+
     cur = conn.execute(
         """INSERT INTO investimentos
            (user_id, nome, tipo, plataforma, valor_investido, valor_atual,
-            data_aplicacao, status, observacoes, criado_em)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            data_aplicacao, status, observacoes, negocio_id, criado_em)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         (
             session["user_id"],
             nome,
@@ -920,6 +939,7 @@ def criar_investimento():
             dados.get("data_aplicacao") or "",
             status,
             (dados.get("observacoes") or "").strip(),
+            negocio_id,
             now(),
         ),
     )
@@ -951,9 +971,19 @@ def editar_investimento(investimento_id):
         status = inv["status"]
 
     conn = get_connection()
+    negocio_id = inv["negocio_id"] if "negocio_id" in inv.keys() else None
+    if "negocio_id" in dados:
+        if dados.get("negocio_id"):
+            neg = conn.execute(
+                "SELECT id FROM negocios WHERE id = ? AND user_id = ?",
+                (dados.get("negocio_id"), session["user_id"]),
+            ).fetchone()
+            negocio_id = neg["id"] if neg else None
+        else:
+            negocio_id = None
     conn.execute(
         """UPDATE investimentos SET nome=?, tipo=?, plataforma=?, valor_investido=?,
-           valor_atual=?, data_aplicacao=?, status=?, observacoes=? WHERE id = ? AND user_id = ?""",
+           valor_atual=?, data_aplicacao=?, status=?, observacoes=?, negocio_id=? WHERE id = ? AND user_id = ?""",
         (
             nome,
             (dados.get("tipo") or "").strip(),
@@ -963,6 +993,7 @@ def editar_investimento(investimento_id):
             dados.get("data_aplicacao") if dados.get("data_aplicacao") is not None else inv["data_aplicacao"],
             status,
             (dados.get("observacoes") or "").strip(),
+            negocio_id,
             investimento_id,
             session["user_id"],
         ),

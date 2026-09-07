@@ -126,8 +126,10 @@ def init_db():
         data_aplicacao TEXT DEFAULT '',
         status TEXT DEFAULT 'ativo',
         observacoes TEXT DEFAULT '',
+        negocio_id INTEGER,
         criado_em TEXT NOT NULL,
-        FOREIGN KEY (user_id) REFERENCES usuarios (id) ON DELETE CASCADE
+        FOREIGN KEY (user_id) REFERENCES usuarios (id) ON DELETE CASCADE,
+        FOREIGN KEY (negocio_id) REFERENCES negocios (id) ON DELETE SET NULL
     );
 
     CREATE TABLE IF NOT EXISTS contatos (
@@ -237,6 +239,10 @@ def init_db():
     cols_vei = [r[1] for r in cur.execute("PRAGMA table_info(veiculos)").fetchall()]
     if "foto" not in cols_vei:
         cur.execute("ALTER TABLE veiculos ADD COLUMN foto TEXT DEFAULT ''")
+
+    cols_inv = [r[1] for r in cur.execute("PRAGMA table_info(investimentos)").fetchall()]
+    if "negocio_id" not in cols_inv:
+        cur.execute("ALTER TABLE investimentos ADD COLUMN negocio_id INTEGER")
 
     conn.commit()
     conn.close()

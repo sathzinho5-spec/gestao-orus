@@ -375,6 +375,60 @@ async function abrirDetalheNegocio(id) {
       ${negocio.descricao ? `<div class="detalhe-descricao"><strong>Descrição:</strong> ${escapeHtml(negocio.descricao)}</div>` : ""}
 
       <div class="detalhe-lancamentos">
+        <h4>Análise de investimentos aplicados</h4>
+        ${(negocio.investimentos_vinculados || []).length === 0
+          ? '<div class="texto-mutado">Nenhuma compra ou aplicação vinculada a este negócio. Vincule na aba Investimentos.</div>'
+          : (() => {
+              const itens = negocio.investimentos_vinculados;
+              const porTipo = {};
+              itens.forEach((v) => {
+                const t = v.tipo || "Outros";
+                porTipo[t] = (porTipo[t] || 0) + Number(v.valor_investido || 0);
+              });
+              const maxTipo = Math.max(...Object.values(porTipo), 1);
+              return `
+                <div class="analise-inv-resumo">
+                  <div class="analise-inv-total">
+                    <span class="rotulo">Total aplicado neste negócio</span>
+                    <span class="valor">${fmtMoeda.format(negocio.total_investido_negocio || 0)}</span>
+                  </div>
+                  <div class="analise-inv-total">
+                    <span class="rotulo">Itens comprados/aplicados</span>
+                    <span class="valor">${itens.length}</span>
+                  </div>
+                </div>
+                <div class="analise-inv-tipos">
+                  ${Object.entries(porTipo)
+                    .sort((a, b) => b[1] - a[1])
+                    .map(([t, v]) => `
+                      <div class="analise-inv-tipo">
+                        <div class="analise-inv-tipo-topo">
+                          <span>${escapeHtml(t)}</span>
+                          <span>${fmtMoeda.format(v)}</span>
+                        </div>
+                        <div class="barra-trilho"><div class="barra-preenchida receita" style="width:${(v / maxTipo) * 100}%"></div></div>
+                      </div>`).join("")}
+                </div>
+                <div class="tabela-wrapper">
+                  <table class="tabela">
+                    <thead>
+                      <tr><th>Item</th><th>Tipo</th><th>Data</th><th class="alinhar-direita">Valor aplicado</th></tr>
+                    </thead>
+                    <tbody>
+                      ${itens.map((v) => `
+                        <tr>
+                          <td>${escapeHtml(v.nome)}</td>
+                          <td>${escapeHtml(v.tipo || "—")}</td>
+                          <td>${formatarData(v.data_aplicacao)}</td>
+                          <td class="alinhar-direita">${fmtMoeda.format(v.valor_investido)}</td>
+                        </tr>`).join("")}
+                    </tbody>
+                  </table>
+                </div>`;
+            })()}
+      </div>
+
+      <div class="detalhe-lancamentos">
         <h4>Anexos (${(negocio.anexos || []).length})</h4>
         <div class="anexos-area" id="anexos-lista">
           ${(negocio.anexos || [])
@@ -1550,9 +1604,13 @@ function renderizarInvestimentos() {
   container.innerHTML = "";
 
   const termo = (estado.buscaInvestimentos || "").toLowerCase();
+  const nomeNegocio = (id) => {
+    const n = estado.negocios.find((x) => x.id === id);
+    return n ? n.nome : "";
+  };
   let lista = termo
     ? estado.investimentos.filter((i) =>
-        (i.nome + " " + (i.tipo || "") + " " + (i.plataforma || "")).toLowerCase().includes(termo)
+        (i.nome + " " + (i.tipo || "") + " " + (i.plataforma || "") + " " + nomeNegocio(i.negocio_id)).toLowerCase().includes(termo)
       )
     : estado.investimentos;
   if (estado.filtroRelacao === "_invest_ativos") lista = lista.filter((i) => i.status !== "encerrado");
@@ -1575,6 +1633,7 @@ function renderizarInvestimentos() {
       </div>
       <div class="investimento-nome">${escapeHtml(i.nome)}</div>
       ${i.plataforma ? `<div class="investimento-plataforma">&#127760; ${escapeHtml(i.plataforma)}</div>` : ""}
+      ${i.negocio_id && nomeNegocio(i.negocio_id) ? `<div class="investimento-plataforma">&#127970; ${escapeHtml(nomeNegocio(i.negocio_id))}</div>` : ""}
       <div class="investimento-stats">
         <div class="negocio-stat">
           <div class="rotulo">Investido</div>
@@ -1633,11 +1692,24 @@ async function excluirInvestimento(id) {
 const formInvestimento = document.getElementById("form-investimento");
 let editandoInvestimentoId = null;
 
+function preencherSelectNegocioInvestimento(valorAtual) {
+  const sel = document.getElementById("inv-negocio");
+  sel.innerHTML = '<option value="">Nenhum (investimento geral)</option>';
+  estado.negocios.forEach((n) => {
+    const opt = document.createElement("option");
+    opt.value = n.id;
+    opt.textContent = n.nome;
+    if (valorAtual && String(valorAtual) === String(n.id)) opt.selected = true;
+    sel.appendChild(opt);
+  });
+}
+
 function abrirModalInvestimento(inv) {
   formInvestimento.reset();
   document.querySelector('input[name="inv-status"][value="ativo"]').checked = true;
   editandoInvestimentoId = null;
   document.querySelector("#modal-investimento h3").textContent = "Novo investimento";
+  preencherSelectNegocioInvestimento(inv ? inv.negocio_id : null);
 
   if (inv) {
     editandoInvestimentoId = inv.id;
@@ -1671,6 +1743,7 @@ formInvestimento.addEventListener("submit", async (e) => {
     data_aplicacao: document.getElementById("inv-data").value,
     status: document.querySelector('input[name="inv-status"]:checked').value,
     observacoes: document.getElementById("inv-observacoes").value.trim(),
+    negocio_id: document.getElementById("inv-negocio").value || null,
   };
   try {
     const url = editandoInvestimentoId ? "/api/investimentos/" + editandoInvestimentoId : "/api/investimentos";
@@ -3561,8 +3634,12 @@ function renderizarOperacoes() {
     const rec = ops.filter((t) => t.tipo === "receita").reduce((s, t) => s + Number(t.valor || 0), 0);
     const desp = ops.filter((t) => t.tipo === "despesa").reduce((s, t) => s + Number(t.valor || 0), 0);
     const saldo = rec - desp;
+    const investido = estado.investimentos
+      .filter((i) => String(i.negocio_id) === String(n.id))
+      .reduce((s, i) => s + Number(i.valor_investido || 0), 0);
+    const qtdInv = estado.investimentos.filter((i) => String(i.negocio_id) === String(n.id)).length;
     const tr = document.createElement("tr");
-    tr.innerHTML = `<td>${escapeHtml(n.nome)}</td><td><span class="tag tag-${n.tipo}">${TIPOS_LABEL[n.tipo]}</span></td><td class="alinhar-direita">${ops.length}</td><td class="alinhar-direita valor-positivo">${fmtMoeda.format(rec)}</td><td class="alinhar-direita valor-negativo">${fmtMoeda.format(desp)}</td><td class="alinhar-direita ${saldo >= 0 ? "valor-positivo" : "valor-negativo"}">${fmtMoeda.format(saldo)}</td>`;
+    tr.innerHTML = `<td>${escapeHtml(n.nome)}</td><td><span class="tag tag-${n.tipo}">${TIPOS_LABEL[n.tipo]}</span></td><td class="alinhar-direita">${ops.length}</td><td class="alinhar-direita valor-positivo">${fmtMoeda.format(rec)}</td><td class="alinhar-direita valor-negativo">${fmtMoeda.format(desp)}</td><td class="alinhar-direita">${qtdInv ? fmtMoeda.format(investido) : '<span class="texto-mutado">—</span>'}</td><td class="alinhar-direita ${saldo >= 0 ? "valor-positivo" : "valor-negativo"}">${fmtMoeda.format(saldo)}</td>`;
     tbodyResumo.appendChild(tr);
   });
   const opsGeral = estado.transacoes.filter((t) => !t.negocio_id);

@@ -366,7 +366,7 @@
         <div class="tabela-wrapper">
           <table class="tabela">
             <thead>
-              <tr><th>Negócio</th><th>Tipo</th><th class="alinhar-direita">Operações</th><th class="alinhar-direita">Receitas</th><th class="alinhar-direita">Despesas</th><th class="alinhar-direita">Saldo</th></tr>
+              <tr><th>Negócio</th><th>Tipo</th><th class="alinhar-direita">Operações</th><th class="alinhar-direita">Receitas</th><th class="alinhar-direita">Despesas</th><th class="alinhar-direita">Investido no negócio</th><th class="alinhar-direita">Saldo</th></tr>
             </thead>
             <tbody id="tabela-operacoes-resumo"></tbody>
           </table>
@@ -1335,6 +1335,10 @@
               <option>Fundos de Investimento</option>
               <option>Imóveis</option>
               <option>Startup / Sociedade</option>
+              <option>Equipamentos e máquinas</option>
+              <option>Ferramentas</option>
+              <option>Estoque / Matéria-prima</option>
+              <option>Infraestrutura e móveis</option>
               <option>Outro</option>
             </select>
           </div>
@@ -1342,6 +1346,10 @@
             <label>Corretora / Plataforma</label>
             <input type="text" id="inv-plataforma" placeholder="Ex.: NuInvest, Binance, XP...">
           </div>
+        </div>
+        <div class="campo">
+          <label>Negócio vinculado (para análise por empresa)</label>
+          <select id="inv-negocio"><option value="">Nenhum (investimento geral)</option></select>
         </div>
         <div class="campos-duplos">
           <div class="campo">
