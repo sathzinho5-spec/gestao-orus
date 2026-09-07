@@ -1245,6 +1245,174 @@ def excluir_vinculo(vinculo_id):
         registrar_log("removeu", "vínculo", v["relacao"] or "", "")
     return jsonify({"ok": True})
 
+ETAPAS_ESTRATEGIA = ("planejamento", "teste", "validada", "escalando")
+
+@app.route("/api/nichos", methods=["GET"])
+@login_required
+def listar_nichos():
+    conn = get_connection()
+    rows = conn.execute(
+        "SELECT * FROM nichos WHERE user_id = ? ORDER BY nome ASC",
+        (session["user_id"],),
+    ).fetchall()
+    conn.close()
+    return jsonify([dict(r) for r in rows])
+
+@app.route("/api/nichos", methods=["POST"])
+@login_required
+def criar_nicho():
+    dados = request.get_json() or {}
+    nome = (dados.get("nome") or "").strip()
+    if not nome:
+        return jsonify({"erro": "Informe o nome do nicho."}), 400
+    conn = get_connection()
+    cur = conn.execute(
+        "INSERT INTO nichos (user_id, nome, cor, criado_em) VALUES (?, ?, ?, ?)",
+        (session["user_id"], nome, (dados.get("cor") or "").strip(), now()),
+    )
+    conn.commit()
+    nicho = conn.execute("SELECT * FROM nichos WHERE id = ?", (cur.lastrowid,)).fetchone()
+    conn.close()
+    registrar_log("criou", "nicho", nome, "")
+    return jsonify(dict(nicho)), 201
+
+@app.route("/api/nichos/<int:nicho_id>", methods=["DELETE"])
+@login_required
+def excluir_nicho(nicho_id):
+    conn = get_connection()
+    n = conn.execute(
+        "SELECT * FROM nichos WHERE id = ? AND user_id = ?",
+        (nicho_id, session["user_id"]),
+    ).fetchone()
+    conn.execute(
+        "DELETE FROM nichos WHERE id = ? AND user_id = ?",
+        (nicho_id, session["user_id"]),
+    )
+    conn.commit()
+    conn.close()
+    if n:
+        registrar_log("excluiu", "nicho", n["nome"], "")
+    return jsonify({"ok": True})
+
+@app.route("/api/estrategias", methods=["GET"])
+@login_required
+def listar_estrategias():
+    nicho_id = request.args.get("nicho_id", type=int)
+    sql = "SELECT * FROM estrategias WHERE user_id = ?"
+    params = [session["user_id"]]
+    if nicho_id:
+        sql += " AND nicho_id = ?"
+        params.append(nicho_id)
+    sql += " ORDER BY criado_em DESC"
+    conn = get_connection()
+    rows = conn.execute(sql, params).fetchall()
+    conn.close()
+    return jsonify([dict(r) for r in rows])
+
+@app.route("/api/estrategias", methods=["POST"])
+@login_required
+def criar_estrategia():
+    dados = request.get_json() or {}
+    titulo = (dados.get("titulo") or "").strip()
+    if not titulo:
+        return jsonify({"erro": "Informe o título da estratégia."}), 400
+    etapa = dados.get("etapa") or "planejamento"
+    if etapa not in ETAPAS_ESTRATEGIA:
+        etapa = "planejamento"
+    nicho_id = dados.get("nicho_id")
+    conn = get_connection()
+    if nicho_id:
+        n = conn.execute(
+            "SELECT id FROM nichos WHERE id = ? AND user_id = ?",
+            (nicho_id, session["user_id"]),
+        ).fetchone()
+        nicho_id = n["id"] if n else None
+    cur = conn.execute(
+        """INSERT INTO estrategias
+           (user_id, nicho_id, titulo, tipo, etapa, conteudo, criado_em)
+           VALUES (?, ?, ?, ?, ?, ?, ?)""",
+        (
+            session["user_id"],
+            nicho_id,
+            titulo,
+            (dados.get("tipo") or "").strip(),
+            etapa,
+            (dados.get("conteudo") or "").strip(),
+            now(),
+        ),
+    )
+    conn.commit()
+    est = conn.execute("SELECT * FROM estrategias WHERE id = ?", (cur.lastrowid,)).fetchone()
+    conn.close()
+    registrar_log("criou", "estratégia", titulo, "")
+    return jsonify(dict(est)), 201
+
+@app.route("/api/estrategias/<int:estrategia_id>", methods=["PUT"])
+@login_required
+def editar_estrategia(estrategia_id):
+    conn = get_connection()
+    est = conn.execute(
+        "SELECT * FROM estrategias WHERE id = ? AND user_id = ?",
+        (estrategia_id, session["user_id"]),
+    ).fetchone()
+    if not est:
+        conn.close()
+        return jsonify({"erro": "Estratégia não encontrada."}), 404
+    conn.close()
+
+    dados = request.get_json(silent=True) or {}
+    titulo = (dados.get("titulo") or est["titulo"]).strip() or est["titulo"]
+    etapa = dados.get("etapa")
+    if etapa not in ETAPAS_ESTRATEGIA:
+        etapa = est["etapa"]
+
+    conn = get_connection()
+    nicho_id = est["nicho_id"]
+    if "nicho_id" in dados:
+        if dados.get("nicho_id"):
+            n = conn.execute(
+                "SELECT id FROM nichos WHERE id = ? AND user_id = ?",
+                (dados.get("nicho_id"), session["user_id"]),
+            ).fetchone()
+            nicho_id = n["id"] if n else None
+        else:
+            nicho_id = None
+    conn.execute(
+        "UPDATE estrategias SET nicho_id=?, titulo=?, tipo=?, etapa=?, conteudo=? WHERE id = ? AND user_id = ?",
+        (
+            nicho_id,
+            titulo,
+            (dados.get("tipo") or "").strip() if "tipo" in dados else est["tipo"],
+            etapa,
+            (dados.get("conteudo") or "").strip() if "conteudo" in dados else est["conteudo"],
+            estrategia_id,
+            session["user_id"],
+        ),
+    )
+    conn.commit()
+    atualizado = conn.execute("SELECT * FROM estrategias WHERE id = ?", (estrategia_id,)).fetchone()
+    conn.close()
+    registrar_log("editou", "estratégia", titulo, "")
+    return jsonify(dict(atualizado))
+
+@app.route("/api/estrategias/<int:estrategia_id>", methods=["DELETE"])
+@login_required
+def excluir_estrategia(estrategia_id):
+    conn = get_connection()
+    est = conn.execute(
+        "SELECT * FROM estrategias WHERE id = ? AND user_id = ?",
+        (estrategia_id, session["user_id"]),
+    ).fetchone()
+    conn.execute(
+        "DELETE FROM estrategias WHERE id = ? AND user_id = ?",
+        (estrategia_id, session["user_id"]),
+    )
+    conn.commit()
+    conn.close()
+    if est:
+        registrar_log("excluiu", "estratégia", est["titulo"], "")
+    return jsonify({"ok": True})
+
 @app.route("/api/logs", methods=["GET"])
 @login_required
 def listar_logs():

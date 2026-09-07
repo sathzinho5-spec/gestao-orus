@@ -17,6 +17,10 @@ const estado = {
   buscaContatos: "",
   filtroRelacao: "",
   buscaOperacoes: "",
+  nichos: [],
+  estrategias: [],
+  buscaEstrategias: "",
+  filtroEstNicho: "",
 };
 
 const fmtMoeda = new Intl.NumberFormat("pt-BR", {
@@ -149,7 +153,7 @@ async function iniciar() {
 async function carregarTudo() {
   mostrarCarregando(true);
   try {
-    await Promise.all([carregarNegocios(), carregarFinanceiro(), carregarFuncionarios(), carregarVeiculos(), carregarReunioes(), carregarInvestimentos(), carregarContatos(), carregarVinculos()]);
+    await Promise.all([carregarNegocios(), carregarFinanceiro(), carregarFuncionarios(), carregarVeiculos(), carregarReunioes(), carregarInvestimentos(), carregarContatos(), carregarVinculos(), carregarNichos(), carregarEstrategias()]);
     await carregarTransacoes();
     preencherFiltros();
     renderizarTransacoes();
@@ -3552,6 +3556,722 @@ document.querySelector('.nav-item[data-aba="assistente"]').addEventListener("cli
     );
   }
 });
+
+const ETAPAS_EST = {
+  planejamento: "Planejamento",
+  teste: "Em teste",
+  validada: "Validada",
+  escalando: "Escalando",
+};
+const ETAPAS_ORDEM = ["planejamento", "teste", "validada", "escalando"];
+
+async function carregarNichos() {
+  const { json } = await api("/api/nichos");
+  estado.nichos = json;
+  renderizarNichos();
+}
+
+async function carregarEstrategias() {
+  const { json } = await api("/api/estrategias");
+  estado.estrategias = json;
+  renderizarEstrategias();
+}
+
+function corNicho(nicho) {
+  if (nicho && nicho.cor) return nicho.cor;
+  return "#6366f1";
+}
+
+function nichoDe(est) {
+  return (estado.nichos || []).find((n) => n.id === est.nicho_id) || null;
+}
+
+function estrategiasFiltradas() {
+  const termo = (estado.buscaEstrategias || "").toLowerCase();
+  const nichoFiltro = estado.filtroEstNicho;
+  return (estado.estrategias || []).filter((e) => {
+    if (nichoFiltro) {
+      if (String(nichoFiltro) === "sem" && e.nicho_id) return false;
+      if (String(nichoFiltro) !== "sem" && String(e.nicho_id) !== String(nichoFiltro)) return false;
+    }
+    if (termo && !(e.titulo + " " + (e.tipo || "") + " " + (e.conteudo || "")).toLowerCase().includes(termo)) return false;
+    return true;
+  });
+}
+
+function renderizarNichos() {
+  const lista = document.getElementById("lista-nichos");
+  const vazio = document.getElementById("vazio-nichos");
+  lista.innerHTML = "";
+  vazio.classList.toggle("oculto", estado.nichos.length > 0);
+  estado.nichos.forEach((n) => {
+    const qtd = estado.estrategias.filter((e) => e.nicho_id === n.id).length;
+    const chip = document.createElement("div");
+    chip.className = "nicho-chip";
+    chip.innerHTML = `
+      <span class="cor-dot" style="background:${corNicho(n)}"></span>
+      <span class="nicho-nome">${escapeHtml(n.nome)}</span>
+      <span class="nicho-qtd">${qtd} estrat.</span>
+      <button class="btn-icon nicho-excluir" data-id="${n.id}" title="Excluir nicho">&times;</button>
+    `;
+    lista.appendChild(chip);
+  });
+  lista.querySelectorAll(".nicho-excluir").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const n = estado.nichos.find((x) => x.id === parseInt(btn.dataset.id, 10));
+      if (!n) return;
+      if (!(await confirmar(`Excluir o nicho "${n.nome}"? As estratégias dele ficam sem nicho.`))) return;
+      try {
+        await api("/api/nichos/" + n.id, { method: "DELETE" });
+        mostrarToast("Nicho excluído.");
+        await carregarNichos();
+        await carregarEstrategias();
+      } catch (e) {
+        mostrarToast(e.message, true);
+      }
+    });
+  });
+
+  const filtro = document.getElementById("filtro-est-nicho");
+  const atual = filtro.value;
+  filtro.innerHTML = '<option value="">Todos os nichos</option><option value="sem">Sem nicho</option>';
+  estado.nichos.forEach((n) => {
+    const opt = document.createElement("option");
+    opt.value = n.id;
+    opt.textContent = n.nome;
+    filtro.appendChild(opt);
+  });
+  if (atual) filtro.value = atual;
+
+  const sel = document.getElementById("est-nicho");
+  const selAtual = sel.value;
+  sel.innerHTML = '<option value="">Sem nicho</option>';
+  estado.nichos.forEach((n) => {
+    const opt = document.createElement("option");
+    opt.value = n.id;
+    opt.textContent = n.nome;
+    sel.appendChild(opt);
+  });
+  if (selAtual) sel.value = selAtual;
+}
+
+function renderizarEstrategias() {
+  renderizarNichos();
+  renderizarKanban();
+  construirMapaEstrategias();
+}
+
+function renderizarKanban() {
+  const lista = estrategiasFiltradas();
+  ETAPAS_ORDEM.forEach((etapa) => {
+    const col = document.getElementById("kanban-" + etapa);
+    const cont = document.getElementById("kanban-n-" + etapa);
+    const itens = lista.filter((e) => (e.etapa || "planejamento") === etapa);
+    cont.textContent = itens.length;
+    col.innerHTML = "";
+    itens.forEach((e) => {
+      const nicho = nichoDe(e);
+      const card = document.createElement("div");
+      card.className = "kanban-card";
+      card.draggable = true;
+      card.dataset.id = e.id;
+      card.innerHTML = `
+        <div class="kanban-card-topo">
+          ${nicho ? `<span class="kanban-nicho" style="background:${corNicho(nicho)}22;color:${corNicho(nicho)};border:1px solid ${corNicho(nicho)}55">${escapeHtml(nicho.nome)}</span>` : '<span class="kanban-nicho sem">Sem nicho</span>'}
+          ${e.tipo ? `<span class="tag tag-segmento">${escapeHtml(e.tipo)}</span>` : ""}
+        </div>
+        <div class="kanban-card-titulo">${escapeHtml(e.titulo)}</div>
+        ${e.conteudo ? `<div class="kanban-card-conteudo">${escapeHtml(e.conteudo.length > 120 ? e.conteudo.slice(0, 120) + "…" : e.conteudo)}</div>` : ""}
+        <div class="kanban-card-acoes">
+          <button class="card-editar est-editar" data-id="${e.id}">Editar</button>
+          <button class="negocio-excluir est-excluir" data-id="${e.id}">Excluir</button>
+        </div>
+      `;
+      col.appendChild(card);
+    });
+  });
+
+  document.querySelectorAll(".kanban-card").forEach((card) => {
+    card.addEventListener("dragstart", (e) => {
+      e.dataTransfer.setData("text/plain", card.dataset.id);
+      card.classList.add("arrastando");
+    });
+    card.addEventListener("dragend", () => card.classList.remove("arrastando"));
+  });
+  document.querySelectorAll(".kanban-lista").forEach((col) => {
+    col.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      col.classList.add("sobre");
+    });
+    col.addEventListener("dragleave", () => col.classList.remove("sobre"));
+    col.addEventListener("drop", async (e) => {
+      e.preventDefault();
+      col.classList.remove("sobre");
+      const id = parseInt(e.dataTransfer.getData("text/plain"), 10);
+      const etapa = col.parentElement.dataset.etapa;
+      const est = estado.estrategias.find((x) => x.id === id);
+      if (!est || (est.etapa || "planejamento") === etapa) return;
+      try {
+        await api("/api/estrategias/" + id, { method: "PUT", corpo: JSON.stringify({ etapa }) });
+        mostrarToast(`"${est.titulo}" movida para ${ETAPAS_EST[etapa]}.`);
+        await carregarEstrategias();
+      } catch (err) {
+        mostrarToast(err.message, true);
+      }
+    });
+  });
+
+  document.querySelectorAll(".est-editar").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const est = estado.estrategias.find((x) => x.id === parseInt(btn.dataset.id, 10));
+      if (est) abrirModalEstrategia(est);
+    });
+  });
+  document.querySelectorAll(".est-excluir").forEach((btn) => {
+    btn.addEventListener("click", async (e) => {
+      e.stopPropagation();
+      const est = estado.estrategias.find((x) => x.id === parseInt(btn.dataset.id, 10));
+      if (!est) return;
+      if (!(await confirmar(`Excluir a estratégia "${est.titulo}"?`))) return;
+      try {
+        await api("/api/estrategias/" + est.id, { method: "DELETE" });
+        mostrarToast("Estratégia excluída.");
+        await carregarEstrategias();
+      } catch (err) {
+        mostrarToast(err.message, true);
+      }
+    });
+  });
+}
+
+const mapaEst = {
+  nos: [],
+  ligacoes: [],
+  zoom: 1,
+  tx: 0,
+  ty: 0,
+  arrastando: null,
+  pan: null,
+  selecionado: null,
+  hover: null,
+  rodando: false,
+  moveu: false,
+};
+
+const canvasEst = document.getElementById("estrategias-canvas");
+const ctxEst = canvasEst.getContext("2d");
+
+function construirMapaEstrategias() {
+  const antigos = {};
+  mapaEst.nos.forEach((n) => (antigos[n.id] = n));
+  const lista = estrategiasFiltradas();
+  const nichosVisiveis = estado.nichos.filter((n) =>
+    !estado.filtroEstNicho || String(estado.filtroEstNicho) === String(n.id)
+  );
+
+  const nos = [];
+  const ligacoes = [];
+  const hubSemNicho = { id: "__sem_nicho", tipo: "nicho", rotulo: "Sem nicho", cor: "#94a3b8", dados: null };
+
+  const temSemNicho = lista.some((e) => !e.nicho_id);
+  if (temSemNicho || !lista.length) {
+    nos.push(hubSemNicho);
+  }
+  nichosVisiveis.forEach((n) => {
+    if (!lista.some((e) => e.nicho_id === n.id) && estado.filtroEstNicho) {
+      nos.push({ id: "nic" + n.id, tipo: "nicho", rotulo: n.nome, cor: corNicho(n), dados: n });
+      return;
+    }
+    if (lista.some((e) => e.nicho_id === n.id) || !estado.filtroEstNicho) {
+      nos.push({ id: "nic" + n.id, tipo: "nicho", rotulo: n.nome, cor: corNicho(n), dados: n });
+    }
+  });
+
+  lista.forEach((e) => {
+    const nid = "est" + e.id;
+    nos.push({ id: nid, tipo: "estrategia", rotulo: e.titulo, etapa: e.etapa || "planejamento", dados: e });
+    const hubId = e.nicho_id ? "nic" + e.nicho_id : "__sem_nicho";
+    if (nos.find((n) => n.id === hubId)) ligacoes.push([hubId, nid]);
+  });
+
+  nos.forEach((n, idx) => {
+    const velho = antigos[n.id];
+    if (velho) {
+      n.x = velho.x;
+      n.y = velho.y;
+      n.vx = 0;
+      n.vy = 0;
+    } else {
+      const ang = (idx / Math.max(nos.length, 1)) * Math.PI * 2 + Math.random() * 0.5;
+      const raio = n.tipo === "nicho" ? 60 + Math.random() * 60 : 200 + Math.random() * 140;
+      n.x = Math.cos(ang) * raio;
+      n.y = Math.sin(ang) * raio;
+      n.vx = 0;
+      n.vy = 0;
+    }
+    n.r = n.tipo === "nicho" ? 26 : 16;
+  });
+
+  mapaEst.nos = nos;
+  mapaEst.ligacoes = ligacoes;
+
+  document.getElementById("mapa-est-vazio").classList.toggle("oculto", nos.length > 0);
+
+  const info = document.getElementById("mapa-est-info");
+  if (mapaEst.selecionado && !nos.find((n) => n.id === mapaEst.selecionado.id)) {
+    mapaEst.selecionado = null;
+    info.classList.add("oculto");
+  }
+
+  const legenda = document.getElementById("mapa-est-legenda");
+  legenda.innerHTML =
+    nos
+      .filter((n) => n.tipo === "nicho")
+      .map((n) => `<span><i class="cor-dot" style="background:${n.cor}"></i> ${escapeHtml(n.rotulo)}</span>`)
+      .join("") +
+    `<span class="legenda-tamanho">&#9679; Tamanho = nicho (hub) / estratégia</span>`;
+
+  if (!mapaEst.rodando && document.getElementById("aba-estrategias").classList.contains("ativa") && viewEstrategias() === "mapa") {
+    lacoMapaEst();
+  }
+}
+
+const CORES_ETAPA = {
+  planejamento: "#94a3b8",
+  teste: "#f59e0b",
+  validada: "#10b981",
+  escalando: "#6366f1",
+};
+
+function viewEstrategias() {
+  const r = document.querySelector('input[name="est-view"]:checked');
+  return r ? r.value : "mapa";
+}
+
+function lacoMapaEst() {
+  if (mapaEst.rodando) return;
+  mapaEst.rodando = true;
+  passoMapaEst();
+}
+
+function fisicaMapaEst() {
+  const nos = mapaEst.nos;
+  for (let i = 0; i < nos.length; i++) {
+    for (let j = i + 1; j < nos.length; j++) {
+      const a = nos[i];
+      const b = nos[j];
+      let dx = b.x - a.x;
+      let dy = b.y - a.y;
+      let d2 = dx * dx + dy * dy;
+      if (d2 < 100) d2 = 100;
+      const d = Math.sqrt(d2);
+      const f = 60000 / d2;
+      const fx = (dx / d) * f;
+      const fy = (dy / d) * f;
+      a.vx -= fx;
+      a.vy -= fy;
+      b.vx += fx;
+      b.vy += fy;
+    }
+  }
+  mapaEst.ligacoes.forEach(([ida, idb]) => {
+    const a = nos.find((n) => n.id === ida);
+    const b = nos.find((n) => n.id === idb);
+    if (!a || !b || a === mapaEst.arrastando || b === mapaEst.arrastando) return;
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const d = Math.sqrt(dx * dx + dy * dy) || 1;
+    const f = (d - 190) * 0.015;
+    const fx = (dx / d) * f;
+    const fy = (dy / d) * f;
+    a.vx += fx;
+    a.vy += fy;
+    b.vx -= fx;
+    b.vy -= fy;
+  });
+  nos.forEach((n) => {
+    if (n === mapaEst.arrastando) return;
+    n.vx -= n.x * 0.004;
+    n.vy -= n.y * 0.004;
+    n.vx *= 0.85;
+    n.vy *= 0.85;
+    const v = Math.sqrt(n.vx * n.vx + n.vy * n.vy);
+    if (v > 14) {
+      n.vx = (n.vx / v) * 14;
+      n.vy = (n.vy / v) * 14;
+    }
+    n.x += n.vx;
+    n.y += n.vy;
+  });
+}
+
+function passoMapaEst() {
+  if (!mapaEst.rodando) return;
+  const abaAtiva = document.getElementById("aba-estrategias").classList.contains("ativa");
+  const ehMapa = viewEstrategias() === "mapa";
+  if (abaAtiva && ehMapa) {
+    const pai = canvasEst.parentElement;
+    const largura = pai.clientWidth;
+    const altura = Math.max(pai.clientHeight, 480);
+    const dpr = window.devicePixelRatio || 1;
+    if (canvasEst.width !== largura * dpr || canvasEst.height !== altura * dpr) {
+      canvasEst.width = largura * dpr;
+      canvasEst.height = altura * dpr;
+      canvasEst.style.width = largura + "px";
+      canvasEst.style.height = altura + "px";
+    }
+    if (mapaEst.nos.length > 0) fisicaMapaEst();
+
+    ctxEst.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctxEst.clearRect(0, 0, largura, altura);
+    ctxEst.save();
+    ctxEst.translate(mapaEst.tx, mapaEst.ty);
+    ctxEst.scale(mapaEst.zoom, mapaEst.zoom);
+
+    mapaEst.ligacoes.forEach(([ida, idb]) => {
+      const a = mapaEst.nos.find((n) => n.id === ida);
+      const b = mapaEst.nos.find((n) => n.id === idb);
+      if (!a || !b) return;
+      const dest = mapaEst.selecionado && (a === mapaEst.selecionado || b === mapaEst.selecionado);
+      ctxEst.strokeStyle = dest ? (a.tipo === "nicho" ? a.cor : b.cor || "#6366f1") : "rgba(100,116,139,0.35)";
+      ctxEst.globalAlpha = dest ? 1 : 0.8;
+      ctxEst.lineWidth = dest ? 2.5 : 1.4;
+      ctxEst.beginPath();
+      ctxEst.moveTo(a.x, a.y);
+      ctxEst.lineTo(b.x, b.y);
+      ctxEst.stroke();
+      ctxEst.globalAlpha = 1;
+    });
+
+    mapaEst.nos.forEach((n) => {
+      const ehSel = n === mapaEst.selecionado;
+      const ehHover = n === mapaEst.hover;
+      if (ehSel || ehHover) {
+        ctxEst.beginPath();
+        ctxEst.arc(n.x, n.y, n.r + 5, 0, Math.PI * 2);
+        ctxEst.fillStyle = "rgba(99,102,241,0.18)";
+        ctxEst.fill();
+      }
+      ctxEst.beginPath();
+      ctxEst.arc(n.x, n.y, n.r, 0, Math.PI * 2);
+      if (n.tipo === "nicho") {
+        ctxEst.fillStyle = n.cor || "#6366f1";
+      } else {
+        ctxEst.fillStyle = "#ffffff";
+      }
+      ctxEst.fill();
+      ctxEst.lineWidth = ehSel ? 3 : 2;
+      ctxEst.strokeStyle = n.tipo === "nicho" ? "#ffffff" : CORES_ETAPA[n.etapa] || "#94a3b8";
+      if (n.tipo === "nicho") {
+        ctxEst.shadowColor = n.cor || "#6366f1";
+        ctxEst.shadowBlur = 12;
+      }
+      ctxEst.stroke();
+      ctxEst.shadowBlur = 0;
+
+      if (n.tipo === "nicho") {
+        ctxEst.fillStyle = "#ffffff";
+        ctxEst.font = `700 ${Math.round(n.r * 0.6)}px Inter, sans-serif`;
+        ctxEst.textAlign = "center";
+        ctxEst.textBaseline = "middle";
+        ctxEst.fillText(n.rotulo.charAt(0).toUpperCase(), n.x, n.y + 1);
+      } else {
+        ctxEst.fillStyle = CORES_ETAPA[n.etapa] || "#94a3b8";
+        ctxEst.font = `${Math.round(n.r * 1.05)}px serif`;
+        ctxEst.textAlign = "center";
+        ctxEst.textBaseline = "middle";
+        ctxEst.fillText("✦", n.x, n.y + 1);
+      }
+
+      ctxEst.fillStyle = "#334155";
+      ctxEst.font = "600 12px Inter, sans-serif";
+      ctxEst.textAlign = "center";
+      ctxEst.textBaseline = "top";
+      let rotulo = n.rotulo || "";
+      if (rotulo.length > 22) rotulo = rotulo.slice(0, 20) + "…";
+      ctxEst.fillText(rotulo, n.x, n.y + n.r + 5);
+      if (n.tipo === "estrategia") {
+        ctxEst.fillStyle = CORES_ETAPA[n.etapa] || "#94a3b8";
+        ctxEst.font = "600 10px Inter, sans-serif";
+        ctxEst.fillText(ETAPAS_EST[n.etapa] || "", n.x, n.y + n.r + 19);
+      }
+    });
+
+    ctxEst.restore();
+  }
+  requestAnimationFrame(passoMapaEst);
+}
+
+function coordEst(e) {
+  const rect = canvasEst.getBoundingClientRect();
+  return {
+    x: (e.clientX - rect.left - mapaEst.tx) / mapaEst.zoom,
+    y: (e.clientY - rect.top - mapaEst.ty) / mapaEst.zoom,
+    telaX: e.clientX - rect.left,
+    telaY: e.clientY - rect.top,
+  };
+}
+
+function noEstEm(x, y) {
+  for (let i = mapaEst.nos.length - 1; i >= 0; i--) {
+    const n = mapaEst.nos[i];
+    const dx = x - n.x;
+    const dy = y - n.y;
+    if (dx * dx + dy * dy <= (n.r + 6) * (n.r + 6)) return n;
+  }
+  return null;
+}
+
+canvasEst.addEventListener("mousedown", (e) => {
+  const p = coordEst(e);
+  const no = noEstEm(p.x, p.y);
+  mapaEst.moveu = false;
+  if (no) mapaEst.arrastando = no;
+  else mapaEst.pan = { telaX: p.telaX, telaY: p.telaY, tx: mapaEst.tx, ty: mapaEst.ty };
+});
+
+window.addEventListener("mousemove", (e) => {
+  if (mapaEst.arrastando) {
+    const p = coordEst(e);
+    mapaEst.arrastando.x = p.x;
+    mapaEst.arrastando.y = p.y;
+    mapaEst.arrastando.vx = 0;
+    mapaEst.arrastando.vy = 0;
+    mapaEst.moveu = true;
+    return;
+  }
+  if (mapaEst.pan) {
+    const rect = canvasEst.getBoundingClientRect();
+    mapaEst.tx = mapaEst.pan.tx + (e.clientX - rect.left - mapaEst.pan.telaX);
+    mapaEst.ty = mapaEst.pan.ty + (e.clientY - rect.top - mapaEst.pan.telaY);
+    mapaEst.moveu = true;
+    return;
+  }
+  if (document.getElementById("aba-estrategias").classList.contains("ativa")) {
+    const p = coordEst(e);
+    mapaEst.hover = noEstEm(p.x, p.y);
+    canvasEst.style.cursor = mapaEst.hover ? "pointer" : "grab";
+  }
+});
+
+window.addEventListener("mouseup", () => {
+  if (mapaEst.arrastando && !mapaEst.moveu) selecionarNoEst(mapaEst.arrastando);
+  mapaEst.arrastando = null;
+  mapaEst.pan = null;
+});
+
+canvasEst.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  const rect = canvasEst.getBoundingClientRect();
+  const mx = e.clientX - rect.left;
+  const my = e.clientY - rect.top;
+  const fator = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+  const novoZoom = Math.min(3, Math.max(0.35, mapaEst.zoom * fator));
+  mapaEst.tx = mx - (mx - mapaEst.tx) * (novoZoom / mapaEst.zoom);
+  mapaEst.ty = my - (my - mapaEst.ty) * (novoZoom / mapaEst.zoom);
+  mapaEst.zoom = novoZoom;
+}, { passive: false });
+
+function selecionarNoEst(no) {
+  mapaEst.selecionado = no;
+  const painel = document.getElementById("mapa-est-info");
+  if (no.tipo === "nicho" && !no.dados) {
+    painel.innerHTML = `
+      <button class="mapa-info-fechar" title="Fechar">&times;</button>
+      <div class="mapa-info-cabecalho"><h4>Estratégias sem nicho</h4></div>
+      <div class="detalhe-info"><span class="rotulo">Dica</span><span class="valor">Edite cada estratégia e escolha um nicho para organizá-las no mapa.</span></div>
+    `;
+  } else if (no.tipo === "nicho") {
+    const qtd = estado.estrategias.filter((e) => e.nicho_id === no.dados.id);
+    const porEtapa = ETAPAS_ORDEM.map((et) => `${ETAPAS_EST[et]}: ${qtd.filter((e) => (e.etapa || "planejamento") === et).length}`).join(" · ");
+    painel.innerHTML = `
+      <button class="mapa-info-fechar" title="Fechar">&times;</button>
+      <div class="mapa-info-cabecalho">
+        <span class="cor-dot" style="background:${no.cor}"></span>
+        <h4>${escapeHtml(no.rotulo)}</h4>
+      </div>
+      <div class="detalhe-info"><span class="rotulo">Estratégias</span><span class="valor">${qtd.length}</span></div>
+      <div class="detalhe-info"><span class="rotulo">Por etapa</span><span class="valor">${porEtapa}</span></div>
+    `;
+  } else {
+    const e = no.dados;
+    const nicho = nichoDe(e);
+    painel.innerHTML = `
+      <button class="mapa-info-fechar" title="Fechar">&times;</button>
+      <div class="mapa-info-cabecalho">
+        <span class="cor-dot" style="background:${CORES_ETAPA[e.etapa || "planejamento"]}"></span>
+        <h4>${escapeHtml(e.titulo)}</h4>
+      </div>
+      <div class="detalhe-info"><span class="rotulo">Nicho</span><span class="valor">${nicho ? escapeHtml(nicho.nome) : "Sem nicho"}</span></div>
+      <div class="detalhe-info"><span class="rotulo">Tipo</span><span class="valor">${escapeHtml(e.tipo || "—")}</span></div>
+      <div class="detalhe-info"><span class="rotulo">Etapa</span><span class="valor">${ETAPAS_EST[e.etapa || "planejamento"]}</span></div>
+      ${e.conteudo ? `<div class="detalhe-descricao">${escapeHtml(e.conteudo)}</div>` : ""}
+      <div class="modal-acoes" style="margin-top:10px">
+        <button class="btn btn-secundario" id="btn-est-avancar">Avançar etapa →</button>
+        <button class="btn btn-primario" id="btn-est-editar">Editar</button>
+      </div>
+    `;
+    document.getElementById("btn-est-avancar").addEventListener("click", async () => {
+      const atual = ETAPAS_ORDEM.indexOf(e.etapa || "planejamento");
+      if (atual >= ETAPAS_ORDEM.length - 1) {
+        mostrarToast("Já está na última etapa (Escalando).");
+        return;
+      }
+      try {
+        await api("/api/estrategias/" + e.id, { method: "PUT", corpo: JSON.stringify({ etapa: ETAPAS_ORDEM[atual + 1] }) });
+        mostrarToast(`"${e.titulo}" avançou para ${ETAPAS_EST[ETAPAS_ORDEM[atual + 1]]}!`);
+        await carregarEstrategias();
+        selecionarNoEst(mapaEst.nos.find((n) => n.id === "est" + e.id) || no);
+      } catch (err) {
+        mostrarToast(err.message, true);
+      }
+    });
+    document.getElementById("btn-est-editar").addEventListener("click", () => abrirModalEstrategia(e));
+  }
+  painel.classList.remove("oculto");
+  painel.querySelector(".mapa-info-fechar").addEventListener("click", () => {
+    painel.classList.add("oculto");
+    mapaEst.selecionado = null;
+  });
+}
+
+let editandoEstrategiaId = null;
+
+function abrirModalEstrategia(est) {
+  const form = document.getElementById("form-estrategia");
+  form.reset();
+  editandoEstrategiaId = null;
+  document.getElementById("modal-estrategia-titulo").textContent = "Nova estratégia";
+  const sel = document.getElementById("est-nicho");
+  sel.innerHTML = '<option value="">Sem nicho</option>';
+  estado.nichos.forEach((n) => {
+    const opt = document.createElement("option");
+    opt.value = n.id;
+    opt.textContent = n.nome;
+    sel.appendChild(opt);
+  });
+  if (est) {
+    editandoEstrategiaId = est.id;
+    document.getElementById("modal-estrategia-titulo").textContent = "Editar estratégia";
+    document.getElementById("est-titulo").value = est.titulo || "";
+    document.getElementById("est-nicho").value = est.nicho_id || "";
+    document.getElementById("est-tipo").value = est.tipo || "";
+    document.getElementById("est-etapa").value = est.etapa || "planejamento";
+    document.getElementById("est-conteudo").value = est.conteudo || "";
+  }
+  document.getElementById("modal-estrategia").classList.remove("oculto");
+}
+
+document.getElementById("btn-nova-estrategia").addEventListener("click", () => abrirModalEstrategia());
+
+document.getElementById("form-estrategia").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const dados = {
+    titulo: document.getElementById("est-titulo").value.trim(),
+    nicho_id: document.getElementById("est-nicho").value || null,
+    tipo: document.getElementById("est-tipo").value,
+    etapa: document.getElementById("est-etapa").value,
+    conteudo: document.getElementById("est-conteudo").value.trim(),
+  };
+  try {
+    const url = editandoEstrategiaId ? "/api/estrategias/" + editandoEstrategiaId : "/api/estrategias";
+    await api(url, { method: editandoEstrategiaId ? "PUT" : "POST", corpo: JSON.stringify(dados) });
+    mostrarToast(editandoEstrategiaId ? "Estratégia atualizada!" : "Estratégia criada!");
+    editandoEstrategiaId = null;
+    document.getElementById("modal-estrategia").classList.add("oculto");
+    await carregarEstrategias();
+  } catch (err) {
+    mostrarToast(err.message, true);
+  }
+});
+
+document.getElementById("btn-novo-nicho").addEventListener("click", () => {
+  document.getElementById("form-nicho").reset();
+  document.getElementById("modal-nicho").classList.remove("oculto");
+});
+
+document.getElementById("form-nicho").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  try {
+    await api("/api/nichos", {
+      method: "POST",
+      corpo: JSON.stringify({
+        nome: document.getElementById("nic-nome").value.trim(),
+        cor: document.getElementById("nic-cor").value,
+      }),
+    });
+    mostrarToast("Nicho criado!");
+    document.getElementById("modal-nicho").classList.add("oculto");
+    await carregarNichos();
+    await carregarEstrategias();
+  } catch (err) {
+    mostrarToast(err.message, true);
+  }
+});
+
+document.querySelectorAll('input[name="est-view"]').forEach((r) => {
+  r.addEventListener("change", () => {
+    const ehMapa = viewEstrategias() === "mapa";
+    document.getElementById("painel-mapa-estrategias").classList.toggle("oculto", !ehMapa);
+    document.getElementById("view-kanban").classList.toggle("oculto", ehMapa);
+    if (ehMapa) {
+      construirMapaEstrategias();
+      mapaEst.tx = canvasEst.clientWidth / 2;
+      mapaEst.ty = canvasEst.clientHeight / 2;
+      if (!mapaEst.rodando) lacoMapaEst();
+    }
+  });
+});
+
+document.getElementById("filtro-est-nicho").addEventListener("change", (e) => {
+  estado.filtroEstNicho = e.target.value;
+  renderizarEstrategias();
+});
+
+document.getElementById("busca-estrategias").addEventListener("input", (e) => {
+  estado.buscaEstrategias = e.target.value.trim();
+  renderizarEstrategias();
+});
+
+document.querySelector('.nav-item[data-aba="estrategias"]').addEventListener("click", () => {
+  construirMapaEstrategias();
+  mapaEst.tx = canvasEst.clientWidth / 2;
+  mapaEst.ty = canvasEst.clientHeight / 2;
+  if (!mapaEst.rodando && viewEstrategias() === "mapa") lacoMapaEst();
+});
+
+async function organizarEstrategiasSozinho() {
+  const regras = [
+    { etapa: "escalando", rx: /escal|roi\b|lucro consistente|campanha rodando|funcionando bem/i },
+    { etapa: "validada", rx: /result|vendeu|vendas|convers|valid|funcionou|deu certo/i },
+    { etapa: "teste", rx: /test|experiment|tentar|validar|piloto|experimentar/i },
+  ];
+  let movidas = 0;
+  for (const e of estado.estrategias) {
+    const texto = (e.titulo + " " + (e.conteudo || "")).toLowerCase();
+    const atualIdx = ETAPAS_ORDEM.indexOf(e.etapa || "planejamento");
+    let sugerida = null;
+    for (const r of regras) {
+      if (r.rx.test(texto)) {
+        sugerida = r.etapa;
+        break;
+      }
+    }
+    if (sugerida && ETAPAS_ORDEM.indexOf(sugerida) > atualIdx) {
+      try {
+        await api("/api/estrategias/" + e.id, { method: "PUT", corpo: JSON.stringify({ etapa: sugerida }) });
+        movidas++;
+      } catch (err) {
+        /* mantém a original em caso de falha */
+      }
+    }
+  }
+  await carregarEstrategias();
+  mostrarToast(movidas > 0 ? `${movidas} estratégia(s) reorganizada(s) pela análise do conteúdo!` : "Tudo já está na etapa ideal.");
+}
+
+document.getElementById("btn-organizar-estrategias").addEventListener("click", organizarEstrategiasSozinho);
 
 document.getElementById("btn-sair").addEventListener("click", async () => {
   await api("/api/logout", { method: "POST" });

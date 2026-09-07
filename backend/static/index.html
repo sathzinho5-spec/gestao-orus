@@ -68,6 +68,11 @@
           <svg viewBox="0 0 24 24"><path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92s2.92-1.31 2.92-2.92-1.31-2.92-2.92-2.92z"/></svg>
         </span> Mapa
       </button>
+      <button class="nav-item" data-aba="estrategias">
+        <span class="nav-icone">
+          <svg viewBox="0 0 24 24"><path d="M12 2 1 21h22L12 2zm0 4.5L19.5 19h-15L12 6.5zM11 10v5h2v-5h-2zm0 6v2h2v-2h-2z"/></svg>
+        </span> Estratégias
+      </button>
       <button class="nav-item" data-aba="assistente">
         <span class="nav-icone">
           <svg viewBox="0 0 24 24"><path d="M12 2a2 2 0 0 1 2 2c0 .74-.4 1.39-1 1.73V7h3a4 4 0 0 1 4 4v1h1a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-1v1a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4v-1H3a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1h1v-1a4 4 0 0 1 4-4h3V5.73A2 2 0 0 1 12 2zm-2.5 9a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm5 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z"/></svg>
@@ -717,6 +722,75 @@
           <div class="rotulo">Fora da rede (sem nenhuma conexão)</div>
           <div id="lista-orfaos"></div>
           <p class="rede-orfaos-dica">Vincule essas entidades para integrá-las ao mapa da rede.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================ ESTRATÉGIAS ============================ -->
+    <section id="aba-estrategias" class="aba">
+      <header class="aba-header">
+        <h2>Estratégias &amp; Conhecimento</h2>
+        <p>Mapas mentais por nicho — organize táticas, processos e aprendizados</p>
+      </header>
+
+      <div class="estrategias-toolbar">
+        <div class="tipo-seletor view-toggle">
+          <label class="tipo-opcao">
+            <input type="radio" name="est-view" value="mapa" checked>
+            <span>&#128506; Mapa</span>
+          </label>
+          <label class="tipo-opcao">
+            <input type="radio" name="est-view" value="kanban">
+            <span>&#128203; Kanban</span>
+          </label>
+        </div>
+        <div class="filtro">
+          <select id="filtro-est-nicho"><option value="">Todos os nichos</option></select>
+        </div>
+        <div class="caixa-busca">
+          <svg viewBox="0 0 24 24" class="icone-busca"><path d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zM9.5 14C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+          <input type="text" id="busca-estrategias" placeholder="Buscar estratégia...">
+        </div>
+        <button class="btn btn-primario" id="btn-nova-estrategia">+ Estratégia</button>
+        <button class="btn btn-secundario" id="btn-novo-nicho">+ Nicho</button>
+        <button class="btn btn-secundario" id="btn-organizar-estrategias" title="Sugere a etapa ideal de cada estratégia automaticamente">&#10024; Organizar sozinho</button>
+      </div>
+
+      <div class="painel painel-mapa" id="painel-mapa-estrategias">
+        <canvas id="estrategias-canvas"></canvas>
+        <div id="mapa-est-vazio" class="grafico-vazio oculto">Crie um nicho e adicione estratégias para montar o mapa.</div>
+        <div id="mapa-est-legenda" class="mapa-legenda"></div>
+        <div id="mapa-est-info" class="mapa-info oculto"></div>
+      </div>
+
+      <div id="view-kanban" class="kanban oculto">
+        <div class="kanban-coluna" data-etapa="planejamento">
+          <h4>&#128173; Planejamento <span class="kanban-contador" id="kanban-n-planejamento">0</span></h4>
+          <div class="kanban-lista" id="kanban-planejamento"></div>
+        </div>
+        <div class="kanban-coluna" data-etapa="teste">
+          <h4>&#129514; Em teste <span class="kanban-contador" id="kanban-n-teste">0</span></h4>
+          <div class="kanban-lista" id="kanban-teste"></div>
+        </div>
+        <div class="kanban-coluna" data-etapa="validada">
+          <h4>&#9989; Validada <span class="kanban-contador" id="kanban-n-validada">0</span></h4>
+          <div class="kanban-lista" id="kanban-validada"></div>
+        </div>
+        <div class="kanban-coluna" data-etapa="escalando">
+          <h4>&#128640; Escalando <span class="kanban-contador" id="kanban-n-escalando">0</span></h4>
+          <div class="kanban-lista" id="kanban-escalando"></div>
+        </div>
+      </div>
+
+      <div class="painel">
+        <div class="painel-titulo">
+          <h3>Nichos</h3>
+        </div>
+        <div id="lista-nichos" class="lista-nichos"></div>
+        <div id="vazio-nichos" class="vazio oculto">
+          <div class="vazio-icone">&#127919;</div>
+          <p>Nenhum nicho criado ainda.</p>
+          <p>Clique em <strong>+ Nicho</strong> para começar (ex.: Vendas Virais).</p>
         </div>
       </div>
     </section>
@@ -1515,6 +1589,86 @@
         <span class="kbd">Esc</span>
       </div>
       <div id="busca-global-resultados" class="busca-resultados"></div>
+    </div>
+  </div>
+
+  <!-- ======================= MODAL NICHO ======================= -->
+  <div class="modal-backdrop oculto" id="modal-nicho">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>Novo nicho</h3>
+        <button class="modal-fechar" data-fechar="modal-nicho">&times;</button>
+      </div>
+      <form id="form-nicho">
+        <div class="campo">
+          <label>Nome do nicho *</label>
+          <input type="text" id="nic-nome" placeholder="Ex.: Vendas Virais, Tráfego Pago..." required>
+        </div>
+        <div class="campo">
+          <label>Cor</label>
+          <select id="nic-cor">
+            <option value="#6366f1">Roxo</option>
+            <option value="#10b981">Verde</option>
+            <option value="#f59e0b">Laranja</option>
+            <option value="#ef4444">Vermelho</option>
+            <option value="#06b6d4">Ciano</option>
+            <option value="#ec4899">Rosa</option>
+          </select>
+        </div>
+        <div class="modal-acoes">
+          <button type="button" class="btn btn-secundario" data-fechar="modal-nicho">Cancelar</button>
+          <button type="submit" class="btn btn-primario">Salvar nicho</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ======================= MODAL ESTRATÉGIA ======================= -->
+  <div class="modal-backdrop oculto" id="modal-estrategia">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="modal-estrategia-titulo">Nova estratégia</h3>
+        <button class="modal-fechar" data-fechar="modal-estrategia">&times;</button>
+      </div>
+      <form id="form-estrategia">
+        <div class="campo">
+          <label>Título *</label>
+          <input type="text" id="est-titulo" placeholder="Ex.: Gatilho de escassez nos stories" required>
+        </div>
+        <div class="campos-duplos">
+          <div class="campo">
+            <label>Nicho</label>
+            <select id="est-nicho"><option value="">Sem nicho</option></select>
+          </div>
+          <div class="campo">
+            <label>Tipo</label>
+            <select id="est-tipo">
+              <option value="">Selecione...</option>
+              <option>Estratégia</option>
+              <option>Processo</option>
+              <option>Conhecimento</option>
+              <option>Ideia</option>
+            </select>
+          </div>
+        </div>
+        <div class="campo">
+          <label>Etapa</label>
+          <select id="est-etapa">
+            <option value="planejamento">Planejamento</option>
+            <option value="teste">Em teste</option>
+            <option value="validada">Validada</option>
+            <option value="escalando">Escalando</option>
+          </select>
+        </div>
+        <div class="campo">
+          <label>Conteúdo / passo a passo</label>
+          <textarea id="est-conteudo" rows="4" placeholder="Descreva a tática, o passo a passo, métricas..."></textarea>
+        </div>
+        <div class="modal-acoes">
+          <button type="button" class="btn btn-secundario" data-fechar="modal-estrategia">Cancelar</button>
+          <button type="submit" class="btn btn-primario">Salvar</button>
+        </div>
+      </form>
     </div>
   </div>
 
