@@ -437,6 +437,91 @@ async function abrirDetalheNegocio(id) {
       </div>
 
       <div class="detalhe-lancamentos">
+        <h4>Cripto &amp; Mineração vinculadas</h4>
+        ${((negocio.cripto_vinculada || []).length === 0 && (negocio.rigs_vinculadas || []).length === 0)
+          ? '<div class="texto-mutado">Nenhuma moeda ou rig vinculada a este negócio. Vincule na aba Cripto.</div>'
+          : `
+            <div class="analise-inv-resumo">
+              <div class="analise-inv-total">
+                <span class="rotulo">Valor em cripto</span>
+                <span class="valor">${fmtMoeda.format(negocio.total_cripto_negocio || 0)}</span>
+              </div>
+              <div class="analise-inv-total">
+                <span class="rotulo">Lucro mineração/dia</span>
+                <span class="valor">${fmtMoeda.format((negocio.rigs_vinculadas || []).reduce((s, r) => s + (Number(r.producao_dia || 0) * Number(r.preco_moeda || 0) - (Number(r.potencia_w || 0) / 1000) * 24 * Number(r.tarifa_kwh || 0)), 0))}</span>
+              </div>
+            </div>
+            ${(negocio.cripto_vinculada || []).length ? `
+              <div class="tabela-wrapper">
+                <table class="tabela">
+                  <thead>
+                    <tr><th>Moeda</th><th class="alinhar-direita">Qtd</th><th class="alinhar-direita">Valor total</th></tr>
+                  </thead>
+                  <tbody>
+                    ${(negocio.cripto_vinculada || []).map((c) => `
+                      <tr>
+                        <td><strong>${escapeHtml(c.moeda)}</strong>${c.corretora ? ` <span class="texto-mutado">· ${escapeHtml(c.corretora)}</span>` : ""}</td>
+                        <td class="alinhar-direita">${c.quantidade}</td>
+                        <td class="alinhar-direita">${fmtMoeda.format(Number(c.quantidade || 0) * Number(c.preco_atual || 0))}</td>
+                      </tr>`).join("")}
+                  </tbody>
+                </table>
+              </div>` : ""}
+            ${(negocio.rigs_vinculadas || []).length ? `
+              <div class="tabela-wrapper" style="margin-top:10px">
+                <table class="tabela">
+                  <thead>
+                    <tr><th>Rig</th><th>Moeda</th><th class="alinhar-direita">Lucro/dia</th></tr>
+                  </thead>
+                  <tbody>
+                    ${(negocio.rigs_vinculadas || []).map((r) => {
+                      const lucro = Number(r.producao_dia || 0) * Number(r.preco_moeda || 0) - (Number(r.potencia_w || 0) / 1000) * 24 * Number(r.tarifa_kwh || 0);
+                      return `
+                      <tr>
+                        <td><strong>${escapeHtml(r.nome)}</strong></td>
+                        <td>${escapeHtml(r.moeda || "—")}</td>
+                        <td class="alinhar-direita ${lucro >= 0 ? "valor-positivo" : "valor-negativo"}">${fmtMoeda.format(lucro)}</td>
+                      </tr>`; }).join("")}
+                  </tbody>
+                </table>
+              </div>` : ""}`}
+      </div>
+
+      <div class="detalhe-lancamentos">
+        <h4>Canais &amp; Lives vinculados</h4>
+        ${(negocio.canais_vinculados || []).length === 0
+          ? '<div class="texto-mutado">Nenhum canal vinculado a este negócio. Vincule na aba Canais &amp; Lives.</div>'
+          : `
+            <div class="analise-inv-resumo">
+              <div class="analise-inv-total">
+                <span class="rotulo">Receita mensal dos canais</span>
+                <span class="valor">${fmtMoeda.format(negocio.receita_canais_negocio || 0)}</span>
+              </div>
+              <div class="analise-inv-total">
+                <span class="rotulo">Canais vinculados</span>
+                <span class="valor">${(negocio.canais_vinculados || []).length}</span>
+              </div>
+            </div>
+            <div class="tabela-wrapper">
+              <table class="tabela">
+                <thead>
+                  <tr><th>Canal</th><th>Plataforma</th><th>Formato</th><th class="alinhar-direita">Inscritos</th><th class="alinhar-direita">Receita/mês</th></tr>
+                </thead>
+                <tbody>
+                  ${(negocio.canais_vinculados || []).map((c) => `
+                    <tr>
+                      <td><strong>${escapeHtml(c.nome)}</strong></td>
+                      <td>${escapeHtml(c.plataforma || "—")}</td>
+                      <td>${escapeHtml(c.formato || "—")}</td>
+                      <td class="alinhar-direita">${Number(c.inscritos || 0).toLocaleString("pt-BR")}</td>
+                      <td class="alinhar-direita valor-positivo">${Number(c.receita_mensal) > 0 ? fmtMoeda.format(c.receita_mensal) : "—"}</td>
+                    </tr>`).join("")}
+                </tbody>
+              </table>
+            </div>`}
+      </div>
+
+      <div class="detalhe-lancamentos">
         <h4>Anexos (${(negocio.anexos || []).length})</h4>
         <div class="anexos-area" id="anexos-lista">
           ${(negocio.anexos || [])
@@ -4437,7 +4522,7 @@ function renderizarCripto() {
     investido += qtd * Number(c.preco_medio || 0);
     const tr = document.createElement("tr");
     tr.innerHTML = `
-      <td><strong>${escapeHtml(c.moeda)}</strong>${c.corretora ? ` <span class="texto-mutado">· ${escapeHtml(c.corretora)}</span>` : ""}</td>
+      <td><strong>${escapeHtml(c.moeda)}</strong>${c.corretora ? ` <span class="texto-mutado">· ${escapeHtml(c.corretora)}</span>` : ""}${badgeNegocioVinculado(c.negocio_id)}</td>
       <td class="alinhar-direita">${qtd}</td>
       <td class="alinhar-direita">${Number(c.preco_medio) > 0 ? fmtMoeda.format(c.preco_medio) : "—"}</td>
       <td class="alinhar-direita">${Number(c.preco_atual) > 0 ? fmtMoeda.format(c.preco_atual) : "—"}</td>
@@ -4480,7 +4565,7 @@ function renderizarRigs() {
     lucroDiaTotal += calc.lucro;
     const tr = document.createElement("tr");
     tr.innerHTML = `
-      <td><strong>${escapeHtml(r.nome)}</strong></td>
+      <td><strong>${escapeHtml(r.nome)}</strong>${badgeNegocioVinculado(r.negocio_id)}</td>
       <td>${r.moeda ? `<span class="tag tag-segmento">${escapeHtml(r.moeda)}</span>` : '<span class="texto-mutado">—</span>'}</td>
       <td class="alinhar-direita">${r.hashrate ? escapeHtml(String(r.hashrate)) + (r.hashrate_unidade ? " " + escapeHtml(r.hashrate_unidade) : "") : "—"}</td>
       <td class="alinhar-direita">${Number(r.potencia_w) > 0 ? escapeHtml(String(r.potencia_w)) + " W" : "—"}</td>
@@ -4532,6 +4617,7 @@ function renderizarCanais() {
         <div>
           <div class="canal-nome">${escapeHtml(c.nome)}</div>
           <div class="canal-sub">${c.plataforma ? escapeHtml(c.plataforma) : "Plataforma —"}${c.formato ? " · " + escapeHtml(c.formato) : ""}</div>
+          ${badgeNegocioVinculado(c.negocio_id)}
         </div>
       </div>
       <div class="canal-stats">
@@ -4577,10 +4663,34 @@ let editandoCriptoId = null;
 let editandoRigId = null;
 let editandoCanalId = null;
 
+function preencherSelectNegocioVinculo(selectId, valorAtual) {
+  const sel = document.getElementById(selectId);
+  sel.innerHTML = '<option value="">Nenhum</option>';
+  estado.negocios.forEach((n) => {
+    const opt = document.createElement("option");
+    opt.value = n.id;
+    opt.textContent = n.nome;
+    if (valorAtual && String(valorAtual) === String(n.id)) opt.selected = true;
+    sel.appendChild(opt);
+  });
+}
+
+function nomeNegocioVinculado(id) {
+  if (!id) return "";
+  const n = estado.negocios.find((x) => String(x.id) === String(id));
+  return n ? n.nome : "";
+}
+
+function badgeNegocioVinculado(id) {
+  const nome = nomeNegocioVinculado(id);
+  return nome ? `<div class="texto-mutado vinc-negocio-badge">&#127970; ${escapeHtml(nome)}</div>` : "";
+}
+
 function abrirModalCripto(c) {
   document.getElementById("form-cripto").reset();
   editandoCriptoId = null;
   document.getElementById("modal-cripto-titulo").textContent = "Adicionar moeda";
+  preencherSelectNegocioVinculo("cri-negocio", c ? c.negocio_id : null);
   if (c) {
     editandoCriptoId = c.id;
     document.getElementById("modal-cripto-titulo").textContent = "Editar " + c.moeda;
@@ -4598,6 +4708,7 @@ function abrirModalRig(r) {
   document.getElementById("form-rig").reset();
   editandoRigId = null;
   document.getElementById("modal-rig-titulo").textContent = "Nova rig";
+  preencherSelectNegocioVinculo("rig-negocio", r ? r.negocio_id : null);
   if (r) {
     editandoRigId = r.id;
     document.getElementById("modal-rig-titulo").textContent = "Editar rig";
@@ -4618,6 +4729,7 @@ function abrirModalCanal(c) {
   document.getElementById("form-canal").reset();
   editandoCanalId = null;
   document.getElementById("modal-canal-titulo").textContent = "Novo canal";
+  preencherSelectNegocioVinculo("can-negocio", c ? c.negocio_id : null);
   if (c) {
     editandoCanalId = c.id;
     document.getElementById("modal-canal-titulo").textContent = "Editar canal";
@@ -4646,6 +4758,7 @@ document.getElementById("form-cripto").addEventListener("submit", async (e) => {
     preco_medio: document.getElementById("cri-preco-medio").value,
     preco_atual: document.getElementById("cri-preco-atual").value,
     observacoes: document.getElementById("cri-observacoes").value.trim(),
+    negocio_id: document.getElementById("cri-negocio").value || null,
   };
   try {
     const url = editandoCriptoId ? "/api/cripto/" + editandoCriptoId : "/api/cripto";
@@ -4671,6 +4784,7 @@ document.getElementById("form-rig").addEventListener("submit", async (e) => {
     producao_dia: document.getElementById("rig-producao").value,
     preco_moeda: document.getElementById("rig-preco").value,
     observacoes: document.getElementById("rig-observacoes").value.trim(),
+    negocio_id: document.getElementById("rig-negocio").value || null,
   };
   try {
     const url = editandoRigId ? "/api/rigs/" + editandoRigId : "/api/rigs";
@@ -4695,6 +4809,7 @@ document.getElementById("form-canal").addEventListener("submit", async (e) => {
     receita_mensal: document.getElementById("can-receita").value,
     link: document.getElementById("can-link").value.trim(),
     observacoes: document.getElementById("can-observacoes").value.trim(),
+    negocio_id: document.getElementById("can-negocio").value || null,
   };
   try {
     const url = editandoCanalId ? "/api/canais/" + editandoCanalId : "/api/canais";

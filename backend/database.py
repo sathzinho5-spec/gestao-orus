@@ -292,6 +292,16 @@ def init_db():
     CREATE INDEX IF NOT EXISTS idx_canais_user ON canais (user_id);
     """)
 
+    cols_cri = [r[1] for r in cur.execute("PRAGMA table_info(cripto_ativos)").fetchall()]
+    if "negocio_id" not in cols_cri:
+        cur.execute("ALTER TABLE cripto_ativos ADD COLUMN negocio_id INTEGER")
+    cols_rig = [r[1] for r in cur.execute("PRAGMA table_info(rigs)").fetchall()]
+    if "negocio_id" not in cols_rig:
+        cur.execute("ALTER TABLE rigs ADD COLUMN negocio_id INTEGER")
+    cols_can = [r[1] for r in cur.execute("PRAGMA table_info(canais)").fetchall()]
+    if "negocio_id" not in cols_can:
+        cur.execute("ALTER TABLE canais ADD COLUMN negocio_id INTEGER")
+
     cols = [r[1] for r in cur.execute("PRAGMA table_info(funcionarios)").fetchall()]
     if "salario" not in cols:
         cur.execute("ALTER TABLE funcionarios ADD COLUMN salario REAL DEFAULT 0")

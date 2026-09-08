@@ -287,6 +287,19 @@ def detalhe_negocio(negocio_id):
         "SELECT COALESCE(SUM(valor_investido), 0) AS t FROM investimentos WHERE negocio_id = ? AND user_id = ?",
         (negocio_id, session["user_id"]),
     ).fetchone()["t"]
+
+    cripto_vinc = conn.execute(
+        "SELECT * FROM cripto_ativos WHERE negocio_id = ? AND user_id = ? ORDER BY moeda ASC",
+        (negocio_id, session["user_id"]),
+    ).fetchall()
+    rigs_vinc = conn.execute(
+        "SELECT * FROM rigs WHERE negocio_id = ? AND user_id = ? ORDER BY nome ASC",
+        (negocio_id, session["user_id"]),
+    ).fetchall()
+    canais_vinc = conn.execute(
+        "SELECT * FROM canais WHERE negocio_id = ? AND user_id = ? ORDER BY nome ASC",
+        (negocio_id, session["user_id"]),
+    ).fetchall()
     conn.close()
 
     dados = dict(negocio)
@@ -295,6 +308,13 @@ def detalhe_negocio(negocio_id):
     dados["anexos"] = [dict(a) for a in anexos]
     dados["investimentos_vinculados"] = [dict(i) for i in investimentos]
     dados["total_investido_negocio"] = total_investido
+    dados["cripto_vinculada"] = [dict(c) for c in cripto_vinc]
+    dados["total_cripto_negocio"] = sum(
+        float(c["quantidade"] or 0) * float(c["preco_atual"] or 0) for c in cripto_vinc
+    )
+    dados["rigs_vinculadas"] = [dict(r) for r in rigs_vinc]
+    dados["canais_vinculados"] = [dict(c) for c in canais_vinc]
+    dados["receita_canais_negocio"] = sum(float(c["receita_mensal"] or 0) for c in canais_vinc)
     return jsonify(dados)
 
 @app.route("/api/negocios/<int:negocio_id>", methods=["PUT"])
@@ -1624,10 +1644,17 @@ def criar_cripto():
     if not moeda:
         return jsonify({"erro": "Informe a moeda (ex.: BTC)."}), 400
     conn = get_connection()
+    negocio_id = dados.get("negocio_id")
+    if negocio_id:
+        neg = conn.execute(
+            "SELECT id FROM negocios WHERE id = ? AND user_id = ?",
+            (negocio_id, session["user_id"]),
+        ).fetchone()
+        negocio_id = neg["id"] if neg else None
     cur = conn.execute(
         """INSERT INTO cripto_ativos
-           (user_id, moeda, quantidade, preco_medio, preco_atual, corretora, observacoes, criado_em)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+           (user_id, moeda, quantidade, preco_medio, preco_atual, corretora, observacoes, negocio_id, criado_em)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         (
             session["user_id"],
             moeda,
@@ -1636,6 +1663,7 @@ def criar_cripto():
             parse_float(dados.get("preco_atual")),
             (dados.get("corretora") or "").strip(),
             (dados.get("observacoes") or "").strip(),
+            negocio_id,
             now(),
         ),
     )
@@ -1661,9 +1689,19 @@ def editar_cripto(cid):
     dados = request.get_json(silent=True) or {}
     moeda = (dados.get("moeda") or atual["moeda"]).strip().upper() or atual["moeda"]
     conn = get_connection()
+    negocio_id = atual["negocio_id"] if "negocio_id" in atual.keys() else None
+    if "negocio_id" in dados:
+        if dados.get("negocio_id"):
+            neg = conn.execute(
+                "SELECT id FROM negocios WHERE id = ? AND user_id = ?",
+                (dados.get("negocio_id"), session["user_id"]),
+            ).fetchone()
+            negocio_id = neg["id"] if neg else None
+        else:
+            negocio_id = None
     conn.execute(
         """UPDATE cripto_ativos SET moeda=?, quantidade=?, preco_medio=?, preco_atual=?,
-           corretora=?, observacoes=? WHERE id = ? AND user_id = ?""",
+           corretora=?, observacoes=?, negocio_id=? WHERE id = ? AND user_id = ?""",
         (
             moeda,
             parse_float(dados.get("quantidade")) if dados.get("quantidade") not in (None, "") else atual["quantidade"],
@@ -1671,6 +1709,7 @@ def editar_cripto(cid):
             parse_float(dados.get("preco_atual")) if dados.get("preco_atual") not in (None, "") else atual["preco_atual"],
             (dados.get("corretora") or "").strip() if "corretora" in dados else atual["corretora"],
             (dados.get("observacoes") or "").strip() if "observacoes" in dados else atual["observacoes"],
+            negocio_id,
             cid,
             session["user_id"],
         ),
@@ -1718,11 +1757,18 @@ def criar_rig():
     if not nome:
         return jsonify({"erro": "Informe o nome da rig."}), 400
     conn = get_connection()
+    negocio_id = dados.get("negocio_id")
+    if negocio_id:
+        neg = conn.execute(
+            "SELECT id FROM negocios WHERE id = ? AND user_id = ?",
+            (negocio_id, session["user_id"]),
+        ).fetchone()
+        negocio_id = neg["id"] if neg else None
     cur = conn.execute(
         """INSERT INTO rigs
            (user_id, nome, moeda, hashrate, hashrate_unidade, potencia_w, tarifa_kwh,
-            producao_dia, preco_moeda, observacoes, criado_em)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            producao_dia, preco_moeda, observacoes, negocio_id, criado_em)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         (
             session["user_id"],
             nome,
@@ -1734,6 +1780,7 @@ def criar_rig():
             parse_float(dados.get("producao_dia")),
             parse_float(dados.get("preco_moeda")),
             (dados.get("observacoes") or "").strip(),
+            negocio_id,
             now(),
         ),
     )
@@ -1763,9 +1810,19 @@ def editar_rig(rid):
 
     nome = (dados.get("nome") or atual["nome"]).strip() or atual["nome"]
     conn = get_connection()
+    negocio_id = atual["negocio_id"] if "negocio_id" in atual.keys() else None
+    if "negocio_id" in dados:
+        if dados.get("negocio_id"):
+            neg = conn.execute(
+                "SELECT id FROM negocios WHERE id = ? AND user_id = ?",
+                (dados.get("negocio_id"), session["user_id"]),
+            ).fetchone()
+            negocio_id = neg["id"] if neg else None
+        else:
+            negocio_id = None
     conn.execute(
         """UPDATE rigs SET nome=?, moeda=?, hashrate=?, hashrate_unidade=?, potencia_w=?,
-           tarifa_kwh=?, producao_dia=?, preco_moeda=?, observacoes=? WHERE id = ? AND user_id = ?""",
+           tarifa_kwh=?, producao_dia=?, preco_moeda=?, observacoes=?, negocio_id=? WHERE id = ? AND user_id = ?""",
         (
             nome,
             (dados.get("moeda") or "").strip().upper() if "moeda" in dados else atual["moeda"],
@@ -1776,6 +1833,7 @@ def editar_rig(rid):
             num("producao_dia"),
             num("preco_moeda"),
             (dados.get("observacoes") or "").strip() if "observacoes" in dados else atual["observacoes"],
+            negocio_id,
             rid,
             session["user_id"],
         ),
@@ -1826,10 +1884,17 @@ def criar_canal():
     except (TypeError, ValueError):
         inscritos = 0
     conn = get_connection()
+    negocio_id = dados.get("negocio_id")
+    if negocio_id:
+        neg = conn.execute(
+            "SELECT id FROM negocios WHERE id = ? AND user_id = ?",
+            (negocio_id, session["user_id"]),
+        ).fetchone()
+        negocio_id = neg["id"] if neg else None
     cur = conn.execute(
         """INSERT INTO canais
-           (user_id, nome, plataforma, formato, inscritos, rpm, receita_mensal, link, observacoes, criado_em)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+           (user_id, nome, plataforma, formato, inscritos, rpm, receita_mensal, link, observacoes, negocio_id, criado_em)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         (
             session["user_id"],
             nome,
@@ -1840,6 +1905,7 @@ def criar_canal():
             parse_float(dados.get("receita_mensal")),
             (dados.get("link") or "").strip(),
             (dados.get("observacoes") or "").strip(),
+            negocio_id,
             now(),
         ),
     )
@@ -1868,9 +1934,19 @@ def editar_canal(canal_id):
     except (TypeError, ValueError):
         inscritos = atual["inscritos"]
     conn = get_connection()
+    negocio_id = atual["negocio_id"] if "negocio_id" in atual.keys() else None
+    if "negocio_id" in dados:
+        if dados.get("negocio_id"):
+            neg = conn.execute(
+                "SELECT id FROM negocios WHERE id = ? AND user_id = ?",
+                (dados.get("negocio_id"), session["user_id"]),
+            ).fetchone()
+            negocio_id = neg["id"] if neg else None
+        else:
+            negocio_id = None
     conn.execute(
         """UPDATE canais SET nome=?, plataforma=?, formato=?, inscritos=?, rpm=?,
-           receita_mensal=?, link=?, observacoes=? WHERE id = ? AND user_id = ?""",
+           receita_mensal=?, link=?, observacoes=?, negocio_id=? WHERE id = ? AND user_id = ?""",
         (
             nome,
             (dados.get("plataforma") or "").strip() if "plataforma" in dados else atual["plataforma"],
@@ -1880,6 +1956,7 @@ def editar_canal(canal_id):
             parse_float(dados.get("receita_mensal")) if dados.get("receita_mensal") not in (None, "") else atual["receita_mensal"],
             (dados.get("link") or "").strip() if "link" in dados else atual["link"],
             (dados.get("observacoes") or "").strip() if "observacoes" in dados else atual["observacoes"],
+            negocio_id,
             canal_id,
             session["user_id"],
         ),
