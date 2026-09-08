@@ -63,6 +63,16 @@
           <svg viewBox="0 0 24 24"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>
         </span> Contatos
       </button>
+      <button class="nav-item" data-aba="cripto">
+        <span class="nav-icone">
+          <svg viewBox="0 0 24 24"><path d="M12 1 3 6v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V6l-9-5zm4.37 9.03c.14.72.05 1.47-.38 2.17-.5.82-1.32 1.34-2.23 1.5l.37 1.47h-1.6l-.34-1.36c-.35.06-.71.06-1.06 0l-.34 1.36h-1.6l.37-1.47c-1.21-.32-2.13-1.39-2.13-2.7h1.7c0 .73.53 1.36 1.27 1.5l.32-1.31c-1.21-.32-2.13-1.39-2.13-2.7 0-1.21.78-2.24 1.93-2.6l-.35-1.41h1.6l.33 1.31c.35-.06.71-.06 1.06 0l.33-1.31h1.6l-.35 1.41c1.15.36 1.93 1.39 1.93 2.6 0 .21-.03.41-.08.61h-1.72c.05-.2.08-.4.08-.61 0-.73-.53-1.36-1.27-1.5l-.32 1.31c1.16.31 1.94 1.38 1.94 2.6 0 .24-.04.47-.1.68h-.01z"/></svg>
+        </span> Cripto
+      </button>
+      <button class="nav-item" data-aba="canais">
+        <span class="nav-icone">
+          <svg viewBox="0 0 24 24"><path d="M10 16.5l6-4.5-6-4.5v9zM21 3H3c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h18c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H3V5h18v14z"/></svg>
+        </span> Canais &amp; Lives
+      </button>
       <button class="nav-item" data-aba="mapa">
         <span class="nav-icone">
           <svg viewBox="0 0 24 24"><path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92s2.92-1.31 2.92-2.92-1.31-2.92-2.92-2.92z"/></svg>
@@ -620,6 +630,111 @@
       </div>
     </section>
 
+    <!-- ============================ CRIPTO ============================ -->
+    <section id="aba-cripto" class="aba">
+      <header class="aba-header">
+        <h2>Cripto</h2>
+        <p>Carteira de criptomoedas e mineração</p>
+      </header>
+
+      <div class="cartoes">
+        <div class="cartao invest-total">
+          <div class="cartao-rotulo">Valor total da carteira</div>
+          <div class="cartao-valor" id="cri-total">R$ 0,00</div>
+        </div>
+        <div class="cartao lucro">
+          <div class="cartao-rotulo">Lucro total</div>
+          <div class="cartao-valor" id="cri-lucro">R$ 0,00</div>
+          <div class="cartao-sub" id="cri-lucro-pct">0%</div>
+        </div>
+        <div class="cartao saldo">
+          <div class="cartao-rotulo">Lucro mineração/dia</div>
+          <div class="cartao-valor" id="rig-lucro-dia">R$ 0,00</div>
+        </div>
+        <div class="cartao negocios">
+          <div class="cartao-rotulo">Ativos / Rigs</div>
+          <div class="cartao-valor" id="cri-qtd">0 / 0</div>
+        </div>
+      </div>
+
+      <div class="painel">
+        <div class="painel-titulo">
+          <h3>Carteira de criptomoedas</h3>
+          <button class="btn btn-primario" id="btn-novo-cripto">+ Adicionar moeda</button>
+        </div>
+        <div class="tabela-wrapper">
+          <table class="tabela">
+            <thead>
+              <tr><th>Moeda</th><th class="alinhar-direita">Qtd</th><th class="alinhar-direita">Preço médio</th><th class="alinhar-direita">Preço atual</th><th class="alinhar-direita">Valor total</th><th class="alinhar-direita">Lucro</th><th></th></tr>
+            </thead>
+            <tbody id="tabela-cripto"></tbody>
+          </table>
+        </div>
+        <div id="vazio-cripto" class="vazio oculto">
+          <div class="vazio-icone">₿</div>
+          <p>Nenhuma moeda na carteira.</p>
+        </div>
+      </div>
+
+      <div class="painel">
+        <div class="painel-titulo">
+          <h3>Mineração</h3>
+          <button class="btn btn-primario" id="btn-nova-rig">+ Nova rig</button>
+        </div>
+        <div class="tabela-wrapper">
+          <table class="tabela">
+            <thead>
+              <tr><th>Rig</th><th>Moeda</th><th class="alinhar-direita">Hashrate</th><th class="alinhar-direita">Consumo</th><th class="alinhar-direita">Produção/dia</th><th class="alinhar-direita">Lucro/dia</th><th></th></tr>
+            </thead>
+            <tbody id="tabela-rigs"></tbody>
+          </table>
+        </div>
+        <div id="vazio-rigs" class="vazio oculto">
+          <div class="vazio-icone">⛏</div>
+          <p>Nenhuma rig cadastrada.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================ CANAIS & LIVES ============================ -->
+    <section id="aba-canais" class="aba">
+      <header class="aba-header">
+        <h2>Canais &amp; Lives</h2>
+        <p>Canais dark, lives e presença nas plataformas</p>
+      </header>
+
+      <div class="cartoes">
+        <div class="cartao negocios">
+          <div class="cartao-rotulo">Canais</div>
+          <div class="cartao-valor" id="can-total">0</div>
+        </div>
+        <div class="cartao receitas">
+          <div class="cartao-rotulo">Inscritos totais</div>
+          <div class="cartao-valor" id="can-inscritos">0</div>
+        </div>
+        <div class="cartao saldo">
+          <div class="cartao-rotulo">Receita mensal total</div>
+          <div class="cartao-valor" id="can-receita">R$ 0,00</div>
+        </div>
+        <div class="cartao lucro">
+          <div class="cartao-rotulo">RPM médio</div>
+          <div class="cartao-valor" id="can-rpm">R$ 0,00</div>
+        </div>
+      </div>
+
+      <div class="painel">
+        <div class="painel-titulo">
+          <h3>Meus canais</h3>
+          <button class="btn btn-primario" id="btn-novo-canal">+ Novo canal</button>
+        </div>
+        <div class="lista-canais" id="lista-canais"></div>
+        <div id="vazio-canais" class="vazio oculto">
+          <div class="vazio-icone">📺</div>
+          <p>Nenhum canal cadastrado ainda.</p>
+        </div>
+      </div>
+    </section>
+
     <!-- ============================ MAPA MENTAL ============================ -->
     <section id="aba-mapa" class="aba">
       <header class="aba-header">
@@ -634,6 +749,8 @@
           <label class="mapa-filtro"><input type="checkbox" id="chk-map-investimentos" checked><span class="cor-dot dot-investimento"></span> Investimentos</label>
           <label class="mapa-filtro"><input type="checkbox" id="chk-map-funcionarios" checked><span class="cor-dot dot-funcionario"></span> Funcionários</label>
           <label class="mapa-filtro"><input type="checkbox" id="chk-map-veiculos" checked><span class="cor-dot dot-veiculo"></span> Veículos</label>
+          <label class="mapa-filtro"><input type="checkbox" id="chk-map-cripto" checked><span class="cor-dot dot-cripto"></span> Cripto</label>
+          <label class="mapa-filtro"><input type="checkbox" id="chk-map-canais" checked><span class="cor-dot dot-canal"></span> Canais &amp; Lives</label>
         </div>
         <div class="caixa-busca mapa-busca">
           <svg viewBox="0 0 24 24" class="icone-busca"><path d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zM9.5 14C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
@@ -656,6 +773,8 @@
           <span><i class="cor-dot dot-investimento"></i> Investimento</span>
           <span><i class="cor-dot dot-funcionario"></i> Funcionário</span>
           <span><i class="cor-dot dot-veiculo"></i> Veículo</span>
+          <span><i class="cor-dot dot-cripto"></i> Cripto</span>
+          <span><i class="cor-dot dot-canal"></i> Canal / Live</span>
           <span class="legenda-tamanho">&#9679; Tamanho = faturamento / valor investido</span>
         </div>
         <div id="mapa-info" class="mapa-info oculto"></div>
@@ -1565,6 +1684,180 @@
         <div class="modal-acoes">
           <button type="button" class="btn btn-secundario" data-fechar="modal-contato">Cancelar</button>
           <button type="submit" class="btn btn-primario">Salvar contato</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ======================= MODAL CRIPTO ======================= -->
+  <div class="modal-backdrop oculto" id="modal-cripto">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="modal-cripto-titulo">Adicionar moeda</h3>
+        <button class="modal-fechar" data-fechar="modal-cripto">&times;</button>
+      </div>
+      <form id="form-cripto">
+        <div class="campos-duplos">
+          <div class="campo">
+            <label>Moeda *</label>
+            <input type="text" id="cri-moeda" placeholder="Ex.: BTC" required>
+          </div>
+          <div class="campo">
+            <label>Corretora</label>
+            <input type="text" id="cri-corretora" placeholder="Ex.: Binance">
+          </div>
+        </div>
+        <div class="campos-duplos">
+          <div class="campo">
+            <label>Quantidade *</label>
+            <input type="number" id="cri-qtd" min="0" step="any" placeholder="0.00" required>
+          </div>
+          <div class="campo">
+            <label>Preço médio (R$)</label>
+            <input type="number" id="cri-preco-medio" min="0" step="any" placeholder="0,00">
+          </div>
+        </div>
+        <div class="campo">
+          <label>Preço atual (R$)</label>
+          <input type="number" id="cri-preco-atual" min="0" step="any" placeholder="0,00">
+        </div>
+        <div class="campo">
+          <label>Observações</label>
+          <textarea id="cri-observacoes" rows="2"></textarea>
+        </div>
+        <div class="modal-acoes">
+          <button type="button" class="btn btn-secundario" data-fechar="modal-cripto">Cancelar</button>
+          <button type="submit" class="btn btn-primario">Salvar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ======================= MODAL RIG ======================= -->
+  <div class="modal-backdrop oculto" id="modal-rig">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="modal-rig-titulo">Nova rig</h3>
+        <button class="modal-fechar" data-fechar="modal-rig">&times;</button>
+      </div>
+      <form id="form-rig">
+        <div class="campo">
+          <label>Nome da rig *</label>
+          <input type="text" id="rig-nome" placeholder="Ex.: Rig 01 - RTX 4070" required>
+        </div>
+        <div class="campos-duplos">
+          <div class="campo">
+            <label>Moeda minerada</label>
+            <input type="text" id="rig-moeda" placeholder="Ex.: KAS">
+          </div>
+          <div class="campo">
+            <label>Hashrate</label>
+            <input type="number" id="rig-hashrate" min="0" step="any" placeholder="0">
+          </div>
+        </div>
+        <div class="campos-duplos">
+          <div class="campo">
+            <label>Unidade do hashrate</label>
+            <select id="rig-hashrate-unidade">
+              <option value="">Selecione...</option>
+              <option>H/s</option>
+              <option>KH/s</option>
+              <option>MH/s</option>
+              <option>GH/s</option>
+              <option>TH/s</option>
+            </select>
+          </div>
+          <div class="campo">
+            <label>Potência (W)</label>
+            <input type="number" id="rig-potencia" min="0" step="any" placeholder="0">
+          </div>
+        </div>
+        <div class="campos-duplos">
+          <div class="campo">
+            <label>Tarifa energia (R$/kWh)</label>
+            <input type="number" id="rig-tarifa" min="0" step="any" placeholder="0,00">
+          </div>
+          <div class="campo">
+            <label>Produção estimada/dia (moedas)</label>
+            <input type="number" id="rig-producao" min="0" step="any" placeholder="0">
+          </div>
+        </div>
+        <div class="campo">
+          <label>Preço da moeda (R$)</label>
+          <input type="number" id="rig-preco" min="0" step="any" placeholder="0,00">
+        </div>
+        <div class="campo">
+          <label>Observações</label>
+          <textarea id="rig-observacoes" rows="2"></textarea>
+        </div>
+        <div class="modal-acoes">
+          <button type="button" class="btn btn-secundario" data-fechar="modal-rig">Cancelar</button>
+          <button type="submit" class="btn btn-primario">Salvar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ======================= MODAL CANAL ======================= -->
+  <div class="modal-backdrop oculto" id="modal-canal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="modal-canal-titulo">Novo canal</h3>
+        <button class="modal-fechar" data-fechar="modal-canal">&times;</button>
+      </div>
+      <form id="form-canal">
+        <div class="campo">
+          <label>Nome do canal *</label>
+          <input type="text" id="can-nome" placeholder="Ex.: Cortes Dark" required>
+        </div>
+        <div class="campos-duplos">
+          <div class="campo">
+            <label>Plataforma</label>
+            <select id="can-plataforma">
+              <option value="">Selecione...</option>
+              <option>YouTube</option>
+              <option>TikTok</option>
+              <option>Twitch</option>
+              <option>Kick</option>
+              <option>Instagram</option>
+              <option>Outra</option>
+            </select>
+          </div>
+          <div class="campo">
+            <label>Formato</label>
+            <select id="can-formato">
+              <option value="">Selecione...</option>
+              <option>Canal dark</option>
+              <option>Live</option>
+              <option>Híbrido</option>
+            </select>
+          </div>
+        </div>
+        <div class="campos-duplos">
+          <div class="campo">
+            <label>Inscritos / Seguidores</label>
+            <input type="number" id="can-inscritos" min="0" step="1" placeholder="0">
+          </div>
+          <div class="campo">
+            <label>RPM (R$)</label>
+            <input type="number" id="can-rpm" min="0" step="any" placeholder="0,00">
+          </div>
+        </div>
+        <div class="campo">
+          <label>Receita mensal (R$)</label>
+          <input type="number" id="can-receita" min="0" step="any" placeholder="0,00">
+        </div>
+        <div class="campo">
+          <label>Link</label>
+          <input type="text" id="can-link" placeholder="https://...">
+        </div>
+        <div class="campo">
+          <label>Observações</label>
+          <textarea id="can-observacoes" rows="2"></textarea>
+        </div>
+        <div class="modal-acoes">
+          <button type="button" class="btn btn-secundario" data-fechar="modal-canal">Cancelar</button>
+          <button type="submit" class="btn btn-primario">Salvar</button>
         </div>
       </form>
     </div>

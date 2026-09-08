@@ -1604,6 +1604,308 @@ def ia_organizar():
                     "mensagem": f"IA aplicou {len(aplicadas)} mudança(s)." if aplicadas
                     else "A IA analisou e não sugeriu mudanças."})
 
+@app.route("/api/cripto", methods=["GET"])
+@login_required
+def listar_cripto():
+    conn = get_connection()
+    rows = conn.execute(
+        "SELECT * FROM cripto_ativos WHERE user_id = ? ORDER BY criado_em DESC",
+        (session["user_id"],),
+    ).fetchall()
+    conn.close()
+    return jsonify([dict(r) for r in rows])
+
+
+@app.route("/api/cripto", methods=["POST"])
+@login_required
+def criar_cripto():
+    dados = request.get_json() or {}
+    moeda = (dados.get("moeda") or "").strip().upper()
+    if not moeda:
+        return jsonify({"erro": "Informe a moeda (ex.: BTC)."}), 400
+    conn = get_connection()
+    cur = conn.execute(
+        """INSERT INTO cripto_ativos
+           (user_id, moeda, quantidade, preco_medio, preco_atual, corretora, observacoes, criado_em)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+        (
+            session["user_id"],
+            moeda,
+            parse_float(dados.get("quantidade")),
+            parse_float(dados.get("preco_medio")),
+            parse_float(dados.get("preco_atual")),
+            (dados.get("corretora") or "").strip(),
+            (dados.get("observacoes") or "").strip(),
+            now(),
+        ),
+    )
+    conn.commit()
+    row = conn.execute("SELECT * FROM cripto_ativos WHERE id = ?", (cur.lastrowid,)).fetchone()
+    conn.close()
+    registrar_log("adicionou", "cripto", moeda, "")
+    return jsonify(dict(row)), 201
+
+
+@app.route("/api/cripto/<int:cid>", methods=["PUT"])
+@login_required
+def editar_cripto(cid):
+    conn = get_connection()
+    atual = conn.execute(
+        "SELECT * FROM cripto_ativos WHERE id = ? AND user_id = ?",
+        (cid, session["user_id"]),
+    ).fetchone()
+    if not atual:
+        conn.close()
+        return jsonify({"erro": "Ativo não encontrado."}), 404
+    conn.close()
+    dados = request.get_json(silent=True) or {}
+    moeda = (dados.get("moeda") or atual["moeda"]).strip().upper() or atual["moeda"]
+    conn = get_connection()
+    conn.execute(
+        """UPDATE cripto_ativos SET moeda=?, quantidade=?, preco_medio=?, preco_atual=?,
+           corretora=?, observacoes=? WHERE id = ? AND user_id = ?""",
+        (
+            moeda,
+            parse_float(dados.get("quantidade")) if dados.get("quantidade") not in (None, "") else atual["quantidade"],
+            parse_float(dados.get("preco_medio")) if dados.get("preco_medio") not in (None, "") else atual["preco_medio"],
+            parse_float(dados.get("preco_atual")) if dados.get("preco_atual") not in (None, "") else atual["preco_atual"],
+            (dados.get("corretora") or "").strip() if "corretora" in dados else atual["corretora"],
+            (dados.get("observacoes") or "").strip() if "observacoes" in dados else atual["observacoes"],
+            cid,
+            session["user_id"],
+        ),
+    )
+    conn.commit()
+    row = conn.execute("SELECT * FROM cripto_ativos WHERE id = ?", (cid,)).fetchone()
+    conn.close()
+    registrar_log("editou", "cripto", moeda, "")
+    return jsonify(dict(row))
+
+
+@app.route("/api/cripto/<int:cid>", methods=["DELETE"])
+@login_required
+def excluir_cripto(cid):
+    conn = get_connection()
+    row = conn.execute(
+        "SELECT * FROM cripto_ativos WHERE id = ? AND user_id = ?",
+        (cid, session["user_id"]),
+    ).fetchone()
+    conn.execute("DELETE FROM cripto_ativos WHERE id = ? AND user_id = ?", (cid, session["user_id"]))
+    conn.commit()
+    conn.close()
+    if row:
+        registrar_log("removeu", "cripto", row["moeda"], "")
+    return jsonify({"ok": True})
+
+
+@app.route("/api/rigs", methods=["GET"])
+@login_required
+def listar_rigs():
+    conn = get_connection()
+    rows = conn.execute(
+        "SELECT * FROM rigs WHERE user_id = ? ORDER BY criado_em DESC",
+        (session["user_id"],),
+    ).fetchall()
+    conn.close()
+    return jsonify([dict(r) for r in rows])
+
+
+@app.route("/api/rigs", methods=["POST"])
+@login_required
+def criar_rig():
+    dados = request.get_json() or {}
+    nome = (dados.get("nome") or "").strip()
+    if not nome:
+        return jsonify({"erro": "Informe o nome da rig."}), 400
+    conn = get_connection()
+    cur = conn.execute(
+        """INSERT INTO rigs
+           (user_id, nome, moeda, hashrate, hashrate_unidade, potencia_w, tarifa_kwh,
+            producao_dia, preco_moeda, observacoes, criado_em)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        (
+            session["user_id"],
+            nome,
+            (dados.get("moeda") or "").strip().upper(),
+            parse_float(dados.get("hashrate")),
+            (dados.get("hashrate_unidade") or "").strip(),
+            parse_float(dados.get("potencia_w")),
+            parse_float(dados.get("tarifa_kwh")),
+            parse_float(dados.get("producao_dia")),
+            parse_float(dados.get("preco_moeda")),
+            (dados.get("observacoes") or "").strip(),
+            now(),
+        ),
+    )
+    conn.commit()
+    row = conn.execute("SELECT * FROM rigs WHERE id = ?", (cur.lastrowid,)).fetchone()
+    conn.close()
+    registrar_log("adicionou", "mineração", nome, "")
+    return jsonify(dict(row)), 201
+
+
+@app.route("/api/rigs/<int:rid>", methods=["PUT"])
+@login_required
+def editar_rig(rid):
+    conn = get_connection()
+    atual = conn.execute(
+        "SELECT * FROM rigs WHERE id = ? AND user_id = ?", (rid, session["user_id"])
+    ).fetchone()
+    if not atual:
+        conn.close()
+        return jsonify({"erro": "Rig não encontrada."}), 404
+    conn.close()
+    dados = request.get_json(silent=True) or {}
+
+    def num(campo):
+        v = dados.get(campo)
+        return parse_float(v) if v not in (None, "") else atual[campo]
+
+    nome = (dados.get("nome") or atual["nome"]).strip() or atual["nome"]
+    conn = get_connection()
+    conn.execute(
+        """UPDATE rigs SET nome=?, moeda=?, hashrate=?, hashrate_unidade=?, potencia_w=?,
+           tarifa_kwh=?, producao_dia=?, preco_moeda=?, observacoes=? WHERE id = ? AND user_id = ?""",
+        (
+            nome,
+            (dados.get("moeda") or "").strip().upper() if "moeda" in dados else atual["moeda"],
+            num("hashrate"),
+            (dados.get("hashrate_unidade") or "").strip() if "hashrate_unidade" in dados else atual["hashrate_unidade"],
+            num("potencia_w"),
+            num("tarifa_kwh"),
+            num("producao_dia"),
+            num("preco_moeda"),
+            (dados.get("observacoes") or "").strip() if "observacoes" in dados else atual["observacoes"],
+            rid,
+            session["user_id"],
+        ),
+    )
+    conn.commit()
+    row = conn.execute("SELECT * FROM rigs WHERE id = ?", (rid,)).fetchone()
+    conn.close()
+    registrar_log("editou", "mineração", nome, "")
+    return jsonify(dict(row))
+
+
+@app.route("/api/rigs/<int:rid>", methods=["DELETE"])
+@login_required
+def excluir_rig(rid):
+    conn = get_connection()
+    row = conn.execute(
+        "SELECT * FROM rigs WHERE id = ? AND user_id = ?", (rid, session["user_id"])
+    ).fetchone()
+    conn.execute("DELETE FROM rigs WHERE id = ? AND user_id = ?", (rid, session["user_id"]))
+    conn.commit()
+    conn.close()
+    if row:
+        registrar_log("removeu", "mineração", row["nome"], "")
+    return jsonify({"ok": True})
+
+
+@app.route("/api/canais", methods=["GET"])
+@login_required
+def listar_canais():
+    conn = get_connection()
+    rows = conn.execute(
+        "SELECT * FROM canais WHERE user_id = ? ORDER BY criado_em DESC",
+        (session["user_id"],),
+    ).fetchall()
+    conn.close()
+    return jsonify([dict(r) for r in rows])
+
+
+@app.route("/api/canais", methods=["POST"])
+@login_required
+def criar_canal():
+    dados = request.get_json() or {}
+    nome = (dados.get("nome") or "").strip()
+    if not nome:
+        return jsonify({"erro": "Informe o nome do canal."}), 400
+    try:
+        inscritos = int(dados.get("inscritos") or 0)
+    except (TypeError, ValueError):
+        inscritos = 0
+    conn = get_connection()
+    cur = conn.execute(
+        """INSERT INTO canais
+           (user_id, nome, plataforma, formato, inscritos, rpm, receita_mensal, link, observacoes, criado_em)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        (
+            session["user_id"],
+            nome,
+            (dados.get("plataforma") or "").strip(),
+            (dados.get("formato") or "").strip(),
+            inscritos,
+            parse_float(dados.get("rpm")),
+            parse_float(dados.get("receita_mensal")),
+            (dados.get("link") or "").strip(),
+            (dados.get("observacoes") or "").strip(),
+            now(),
+        ),
+    )
+    conn.commit()
+    row = conn.execute("SELECT * FROM canais WHERE id = ?", (cur.lastrowid,)).fetchone()
+    conn.close()
+    registrar_log("adicionou", "canal", nome, "")
+    return jsonify(dict(row)), 201
+
+
+@app.route("/api/canais/<int:canal_id>", methods=["PUT"])
+@login_required
+def editar_canal(canal_id):
+    conn = get_connection()
+    atual = conn.execute(
+        "SELECT * FROM canais WHERE id = ? AND user_id = ?", (canal_id, session["user_id"])
+    ).fetchone()
+    if not atual:
+        conn.close()
+        return jsonify({"erro": "Canal não encontrado."}), 404
+    conn.close()
+    dados = request.get_json(silent=True) or {}
+    nome = (dados.get("nome") or atual["nome"]).strip() or atual["nome"]
+    try:
+        inscritos = int(dados.get("inscritos")) if dados.get("inscritos") not in (None, "") else atual["inscritos"]
+    except (TypeError, ValueError):
+        inscritos = atual["inscritos"]
+    conn = get_connection()
+    conn.execute(
+        """UPDATE canais SET nome=?, plataforma=?, formato=?, inscritos=?, rpm=?,
+           receita_mensal=?, link=?, observacoes=? WHERE id = ? AND user_id = ?""",
+        (
+            nome,
+            (dados.get("plataforma") or "").strip() if "plataforma" in dados else atual["plataforma"],
+            (dados.get("formato") or "").strip() if "formato" in dados else atual["formato"],
+            inscritos,
+            parse_float(dados.get("rpm")) if dados.get("rpm") not in (None, "") else atual["rpm"],
+            parse_float(dados.get("receita_mensal")) if dados.get("receita_mensal") not in (None, "") else atual["receita_mensal"],
+            (dados.get("link") or "").strip() if "link" in dados else atual["link"],
+            (dados.get("observacoes") or "").strip() if "observacoes" in dados else atual["observacoes"],
+            canal_id,
+            session["user_id"],
+        ),
+    )
+    conn.commit()
+    row = conn.execute("SELECT * FROM canais WHERE id = ?", (canal_id,)).fetchone()
+    conn.close()
+    registrar_log("editou", "canal", nome, "")
+    return jsonify(dict(row))
+
+
+@app.route("/api/canais/<int:canal_id>", methods=["DELETE"])
+@login_required
+def excluir_canal(canal_id):
+    conn = get_connection()
+    row = conn.execute(
+        "SELECT * FROM canais WHERE id = ? AND user_id = ?", (canal_id, session["user_id"])
+    ).fetchone()
+    conn.execute("DELETE FROM canais WHERE id = ? AND user_id = ?", (canal_id, session["user_id"]))
+    conn.commit()
+    conn.close()
+    if row:
+        registrar_log("removeu", "canal", row["nome"], "")
+    return jsonify({"ok": True})
+
+
 @app.route("/api/logs", methods=["GET"])
 @login_required
 def listar_logs():

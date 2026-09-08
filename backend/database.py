@@ -216,6 +216,50 @@ def init_db():
         FOREIGN KEY (user_id) REFERENCES usuarios (id) ON DELETE CASCADE
     );
 
+    CREATE TABLE IF NOT EXISTS cripto_ativos (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL,
+        moeda TEXT NOT NULL,
+        quantidade REAL DEFAULT 0,
+        preco_medio REAL DEFAULT 0,
+        preco_atual REAL DEFAULT 0,
+        corretora TEXT DEFAULT '',
+        observacoes TEXT DEFAULT '',
+        criado_em TEXT NOT NULL,
+        FOREIGN KEY (user_id) REFERENCES usuarios (id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS rigs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL,
+        nome TEXT NOT NULL,
+        moeda TEXT DEFAULT '',
+        hashrate REAL DEFAULT 0,
+        hashrate_unidade TEXT DEFAULT '',
+        potencia_w REAL DEFAULT 0,
+        tarifa_kwh REAL DEFAULT 0,
+        producao_dia REAL DEFAULT 0,
+        preco_moeda REAL DEFAULT 0,
+        observacoes TEXT DEFAULT '',
+        criado_em TEXT NOT NULL,
+        FOREIGN KEY (user_id) REFERENCES usuarios (id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS canais (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL,
+        nome TEXT NOT NULL,
+        plataforma TEXT DEFAULT '',
+        formato TEXT DEFAULT '',
+        inscritos INTEGER DEFAULT 0,
+        rpm REAL DEFAULT 0,
+        receita_mensal REAL DEFAULT 0,
+        link TEXT DEFAULT '',
+        observacoes TEXT DEFAULT '',
+        criado_em TEXT NOT NULL,
+        FOREIGN KEY (user_id) REFERENCES usuarios (id) ON DELETE CASCADE
+    );
+
     CREATE TABLE IF NOT EXISTS metricas (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         user_id INTEGER NOT NULL,
@@ -243,6 +287,9 @@ def init_db():
     CREATE INDEX IF NOT EXISTS idx_nichos_user ON nichos (user_id);
     CREATE INDEX IF NOT EXISTS idx_estrategias_user ON estrategias (user_id, nicho_id);
     CREATE INDEX IF NOT EXISTS idx_config_user ON configuracoes (user_id, chave);
+    CREATE INDEX IF NOT EXISTS idx_cripto_user ON cripto_ativos (user_id);
+    CREATE INDEX IF NOT EXISTS idx_rigs_user ON rigs (user_id);
+    CREATE INDEX IF NOT EXISTS idx_canais_user ON canais (user_id);
     """)
 
     cols = [r[1] for r in cur.execute("PRAGMA table_info(funcionarios)").fetchall()]

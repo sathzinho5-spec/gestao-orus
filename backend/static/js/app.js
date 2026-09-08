@@ -20,6 +20,9 @@ const estado = {
   nichos: [],
   estrategias: [],
   buscaEstrategias: "",
+  cripto: [],
+  rigs: [],
+  canais: [],
   filtroEstNicho: "",
 };
 
@@ -153,7 +156,7 @@ async function iniciar() {
 async function carregarTudo() {
   mostrarCarregando(true);
   try {
-    await Promise.all([carregarNegocios(), carregarFinanceiro(), carregarFuncionarios(), carregarVeiculos(), carregarReunioes(), carregarInvestimentos(), carregarContatos(), carregarVinculos(), carregarNichos(), carregarEstrategias()]);
+    await Promise.all([carregarNegocios(), carregarFinanceiro(), carregarFuncionarios(), carregarVeiculos(), carregarReunioes(), carregarInvestimentos(), carregarContatos(), carregarVinculos(), carregarNichos(), carregarEstrategias(), carregarCripto(), carregarRigs(), carregarCanais()]);
     await carregarTransacoes();
     preencherFiltros();
     renderizarTransacoes();
@@ -1962,6 +1965,8 @@ const CORES_MAPA = {
   investimento: "#f59e0b",
   funcionario: "#06b6d4",
   veiculo: "#64748b",
+  cripto: "#f7931a",
+  canal: "#ff0000",
 };
 
 const ICONES_MAPA = {
@@ -1971,6 +1976,8 @@ const ICONES_MAPA = {
   investimento: "\u{1F4C8}",
   funcionario: "\u{1F4BC}",
   veiculo: "\u{1F697}",
+  cripto: "₿",
+  canal: "\u{1F4FA}",
 };
 
 const mapaImagens = {};
@@ -2048,6 +2055,13 @@ function construirMapa() {
   }
   if (chk("chk-map-veiculos")) {
     estado.veiculos.forEach((v) => adicionar("vei" + v.id, "veiculo", v.modelo, v));
+  }
+  if (chk("chk-map-cripto")) {
+    estado.cripto.forEach((c) => adicionar("cri" + c.id, "cripto", c.moeda, c));
+    estado.rigs.forEach((r) => adicionar("rig" + r.id, "cripto", "⛏ " + r.nome, r));
+  }
+  if (chk("chk-map-canais")) {
+    estado.canais.forEach((c) => adicionar("can" + c.id, "canal", c.nome, c));
   }
 
   nos.forEach((n, idx) => {
@@ -2592,7 +2606,7 @@ function selecionarNo(no) {
   if (no.tipo === "eu") {
     infos.push(["Nome", d || no.rotulo]);
     titulo = "Sua central";
-    infos = [["Papel", "Centro da rede"], ["Negócios", String(estado.negocios.length)], ["Contatos", String(estado.contatos.length)], ["Investimentos", String(estado.investimentos.length)], ["Funcionários", String(estado.funcionarios.length)], ["Veículos", String(estado.veiculos.length)]];
+    infos = [["Papel", "Centro da rede"], ["Negócios", String(estado.negocios.length)], ["Contatos", String(estado.contatos.length)], ["Investimentos", String(estado.investimentos.length)], ["Funcionários", String(estado.funcionarios.length)], ["Veículos", String(estado.veiculos.length)], ["Cripto (ativos + rigs)", String(estado.cripto.length + estado.rigs.length)], ["Canais & Lives", String(estado.canais.length)]];
   } else if (no.tipo === "digital" || no.tipo === "fisico") {
     const resultado = Number(d.total_receitas || 0) - Number(d.total_despesas || 0);
     infos = [
@@ -2645,6 +2659,41 @@ function selecionarNo(no) {
       ["Propriedade", d.propriedade === "proprio" ? "Próprio" : "Alugado"],
       ["Custo/mês", Number(d.custo) > 0 ? fmtMoeda.format(d.custo) : "—"],
     ];
+  } else if (no.tipo === "cripto") {
+    if (d.quantidade !== undefined) {
+      const investido = Number(d.quantidade || 0) * Number(d.preco_medio || 0);
+      const atual = Number(d.quantidade || 0) * Number(d.preco_atual || 0);
+      infos = [
+        ["Quantidade", String(d.quantidade ?? "—")],
+        ["Preço médio", Number(d.preco_medio) > 0 ? fmtMoeda.format(d.preco_medio) : "—"],
+        ["Preço atual", Number(d.preco_atual) > 0 ? fmtMoeda.format(d.preco_atual) : "—"],
+        ["Valor total", fmtMoeda.format(atual)],
+        ["Lucro", fmtMoeda.format(atual - investido)],
+        ["Corretora", d.corretora || "—"],
+      ];
+    } else {
+      const receitaDia = Number(d.producao_dia || 0) * Number(d.preco_moeda || 0);
+      const custoDia = (Number(d.potencia_w || 0) / 1000) * 24 * Number(d.tarifa_kwh || 0);
+      infos = [
+        ["Moeda", d.moeda || "—"],
+        ["Hashrate", (d.hashrate || "—") + (d.hashrate_unidade ? " " + d.hashrate_unidade : "")],
+        ["Consumo", Number(d.potencia_w) > 0 ? d.potencia_w + " W" : "—"],
+        ["Receita/dia", fmtMoeda.format(receitaDia)],
+        ["Custo energia/dia", fmtMoeda.format(custoDia)],
+        ["Lucro/dia", fmtMoeda.format(receitaDia - custoDia)],
+      ];
+      titulo = "⛏ " + titulo.replace(/^⛏ /, "");
+    }
+    extra = d.observacoes ? `<div class="detalhe-descricao"><strong>Observações:</strong> ${escapeHtml(d.observacoes)}</div>` : "";
+  } else if (no.tipo === "canal") {
+    infos = [
+      ["Plataforma", d.plataforma || "—"],
+      ["Formato", d.formato || "—"],
+      ["Inscritos", Number(d.inscritos || 0).toLocaleString("pt-BR")],
+      ["RPM", Number(d.rpm) > 0 ? fmtMoeda.format(d.rpm) : "—"],
+      ["Receita mensal", Number(d.receita_mensal) > 0 ? fmtMoeda.format(d.receita_mensal) : "—"],
+    ];
+    extra = d.link ? `<div class="detalhe-descricao"><strong>Link:</strong> ${escapeHtml(d.link)}</div>` : "";
   }
 
   const cor = CORES_MAPA[no.tipo] || "#94a3b8";
@@ -4346,6 +4395,356 @@ function escapeHtml(texto) {
   const div = document.createElement("div");
   div.textContent = texto == null ? "" : String(texto);
   return div.innerHTML;
+}
+
+function lucroRigDia(r) {
+  const receita = Number(r.producao_dia || 0) * Number(r.preco_moeda || 0);
+  const custo = (Number(r.potencia_w || 0) / 1000) * 24 * Number(r.tarifa_kwh || 0);
+  return { receita, custo, lucro: receita - custo };
+}
+
+async function carregarCripto() {
+  const { json } = await api("/api/cripto");
+  estado.cripto = json;
+  renderizarCripto();
+}
+
+async function carregarRigs() {
+  const { json } = await api("/api/rigs");
+  estado.rigs = json;
+  renderizarRigs();
+}
+
+async function carregarCanais() {
+  const { json } = await api("/api/canais");
+  estado.canais = json;
+  renderizarCanais();
+}
+
+function renderizarCripto() {
+  const tbody = document.getElementById("tabela-cripto");
+  const vazio = document.getElementById("vazio-cripto");
+  tbody.innerHTML = "";
+  vazio.classList.toggle("oculto", estado.cripto.length > 0);
+
+  let total = 0;
+  let investido = 0;
+  estado.cripto.forEach((c) => {
+    const qtd = Number(c.quantidade || 0);
+    const valTotal = qtd * Number(c.preco_atual || 0);
+    const lucro = valTotal - qtd * Number(c.preco_medio || 0);
+    total += valTotal;
+    investido += qtd * Number(c.preco_medio || 0);
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td><strong>${escapeHtml(c.moeda)}</strong>${c.corretora ? ` <span class="texto-mutado">· ${escapeHtml(c.corretora)}</span>` : ""}</td>
+      <td class="alinhar-direita">${qtd}</td>
+      <td class="alinhar-direita">${Number(c.preco_medio) > 0 ? fmtMoeda.format(c.preco_medio) : "—"}</td>
+      <td class="alinhar-direita">${Number(c.preco_atual) > 0 ? fmtMoeda.format(c.preco_atual) : "—"}</td>
+      <td class="alinhar-direita">${fmtMoeda.format(valTotal)}</td>
+      <td class="alinhar-direita ${lucro >= 0 ? "valor-positivo" : "valor-negativo"}">${fmtMoeda.format(lucro)}</td>
+      <td class="alinhar-direita"><button class="btn-icon cripto-editar" data-id="${c.id}" title="Editar">✎</button> <button class="btn-icon cripto-excluir" data-id="${c.id}" title="Excluir">&times;</button></td>
+    `;
+    tbody.appendChild(tr);
+  });
+
+  const lucroTotal = total - investido;
+  const pct = investido > 0 ? (lucroTotal / investido) * 100 : 0;
+  document.getElementById("cri-total").textContent = fmtMoeda.format(total);
+  const elLucro = document.getElementById("cri-lucro");
+  elLucro.textContent = fmtMoeda.format(lucroTotal);
+  elLucro.className = "cartao-valor " + (lucroTotal >= 0 ? "valor-positivo" : "valor-negativo");
+  document.getElementById("cri-lucro-pct").textContent = (lucroTotal >= 0 ? "+" : "") + fmtPct.format(pct) + "%";
+  document.getElementById("cri-qtd").textContent = estado.cripto.length + " / " + estado.rigs.length;
+
+  tbody.querySelectorAll(".cripto-editar").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const c = estado.cripto.find((x) => x.id === parseInt(btn.dataset.id, 10));
+      if (c) abrirModalCripto(c);
+    });
+  });
+  tbody.querySelectorAll(".cripto-excluir").forEach((btn) => {
+    btn.addEventListener("click", () => excluirCripto(parseInt(btn.dataset.id, 10)));
+  });
+}
+
+function renderizarRigs() {
+  const tbody = document.getElementById("tabela-rigs");
+  const vazio = document.getElementById("vazio-rigs");
+  tbody.innerHTML = "";
+  vazio.classList.toggle("oculto", estado.rigs.length > 0);
+
+  let lucroDiaTotal = 0;
+  estado.rigs.forEach((r) => {
+    const calc = lucroRigDia(r);
+    lucroDiaTotal += calc.lucro;
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td><strong>${escapeHtml(r.nome)}</strong></td>
+      <td>${r.moeda ? `<span class="tag tag-segmento">${escapeHtml(r.moeda)}</span>` : '<span class="texto-mutado">—</span>'}</td>
+      <td class="alinhar-direita">${r.hashrate ? escapeHtml(String(r.hashrate)) + (r.hashrate_unidade ? " " + escapeHtml(r.hashrate_unidade) : "") : "—"}</td>
+      <td class="alinhar-direita">${Number(r.potencia_w) > 0 ? escapeHtml(String(r.potencia_w)) + " W" : "—"}</td>
+      <td class="alinhar-direita">${Number(r.producao_dia) > 0 ? escapeHtml(String(r.producao_dia)) + (r.moeda ? " " + escapeHtml(r.moeda) : "") : "—"}</td>
+      <td class="alinhar-direita ${calc.lucro >= 0 ? "valor-positivo" : "valor-negativo"}">${fmtMoeda.format(calc.lucro)}</td>
+      <td class="alinhar-direita"><button class="btn-icon rig-editar" data-id="${r.id}" title="Editar">✎</button> <button class="btn-icon rig-excluir" data-id="${r.id}" title="Excluir">&times;</button></td>
+    `;
+    tbody.appendChild(tr);
+  });
+
+  const el = document.getElementById("rig-lucro-dia");
+  el.textContent = fmtMoeda.format(lucroDiaTotal);
+  el.className = "cartao-valor " + (lucroDiaTotal >= 0 ? "valor-positivo" : "valor-negativo");
+  document.getElementById("cri-qtd").textContent = estado.cripto.length + " / " + estado.rigs.length;
+
+  tbody.querySelectorAll(".rig-editar").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const r = estado.rigs.find((x) => x.id === parseInt(btn.dataset.id, 10));
+      if (r) abrirModalRig(r);
+    });
+  });
+  tbody.querySelectorAll(".rig-excluir").forEach((btn) => {
+    btn.addEventListener("click", () => excluirRig(parseInt(btn.dataset.id, 10)));
+  });
+}
+
+function renderizarCanais() {
+  const container = document.getElementById("lista-canais");
+  const vazio = document.getElementById("vazio-canais");
+  container.innerHTML = "";
+  vazio.classList.toggle("oculto", estado.canais.length > 0);
+
+  let inscritos = 0;
+  let receita = 0;
+  let rpmSoma = 0;
+  let rpmQtd = 0;
+  estado.canais.forEach((c) => {
+    inscritos += Number(c.inscritos || 0);
+    receita += Number(c.receita_mensal || 0);
+    if (Number(c.rpm) > 0) {
+      rpmSoma += Number(c.rpm);
+      rpmQtd++;
+    }
+    const card = document.createElement("div");
+    card.className = "cartao-canal";
+    card.innerHTML = `
+      <div class="canal-topo">
+        <div class="canal-icone">📺</div>
+        <div>
+          <div class="canal-nome">${escapeHtml(c.nome)}</div>
+          <div class="canal-sub">${c.plataforma ? escapeHtml(c.plataforma) : "Plataforma —"}${c.formato ? " · " + escapeHtml(c.formato) : ""}</div>
+        </div>
+      </div>
+      <div class="canal-stats">
+        <div class="negocio-stat">
+          <div class="rotulo">Inscritos</div>
+          <div class="valor">${Number(c.inscritos || 0).toLocaleString("pt-BR")}</div>
+        </div>
+        <div class="negocio-stat">
+          <div class="rotulo">RPM</div>
+          <div class="valor">${Number(c.rpm) > 0 ? fmtMoeda.format(c.rpm) : "—"}</div>
+        </div>
+        <div class="negocio-stat">
+          <div class="rotulo">Receita/mês</div>
+          <div class="valor valor-positivo">${Number(c.receita_mensal) > 0 ? fmtMoeda.format(c.receita_mensal) : "—"}</div>
+        </div>
+      </div>
+      ${c.link ? `<a class="canal-link" href="${escapeHtml(c.link)}" target="_blank" rel="noopener">Abrir canal ↗</a>` : ""}
+      <div class="negocio-botoes" style="margin-top:10px">
+        <button class="negocio-editar card-editar canal-editar" data-id="${c.id}">Editar</button>
+        <button class="negocio-excluir canal-excluir" data-id="${c.id}">Excluir</button>
+      </div>
+    `;
+    container.appendChild(card);
+  });
+
+  document.getElementById("can-total").textContent = estado.canais.length;
+  document.getElementById("can-inscritos").textContent = inscritos.toLocaleString("pt-BR");
+  document.getElementById("can-receita").textContent = fmtMoeda.format(receita);
+  document.getElementById("can-rpm").textContent = rpmQtd > 0 ? fmtMoeda.format(rpmSoma / rpmQtd) : "R$ 0,00";
+
+  container.querySelectorAll(".canal-editar").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const c = estado.canais.find((x) => x.id === parseInt(btn.dataset.id, 10));
+      if (c) abrirModalCanal(c);
+    });
+  });
+  container.querySelectorAll(".canal-excluir").forEach((btn) => {
+    btn.addEventListener("click", () => excluirCanal(parseInt(btn.dataset.id, 10)));
+  });
+}
+
+let editandoCriptoId = null;
+let editandoRigId = null;
+let editandoCanalId = null;
+
+function abrirModalCripto(c) {
+  document.getElementById("form-cripto").reset();
+  editandoCriptoId = null;
+  document.getElementById("modal-cripto-titulo").textContent = "Adicionar moeda";
+  if (c) {
+    editandoCriptoId = c.id;
+    document.getElementById("modal-cripto-titulo").textContent = "Editar " + c.moeda;
+    document.getElementById("cri-moeda").value = c.moeda || "";
+    document.getElementById("cri-corretora").value = c.corretora || "";
+    document.getElementById("cri-qtd").value = c.quantidade ?? "";
+    document.getElementById("cri-preco-medio").value = Number(c.preco_medio) > 0 ? c.preco_medio : "";
+    document.getElementById("cri-preco-atual").value = Number(c.preco_atual) > 0 ? c.preco_atual : "";
+    document.getElementById("cri-observacoes").value = c.observacoes || "";
+  }
+  document.getElementById("modal-cripto").classList.remove("oculto");
+}
+
+function abrirModalRig(r) {
+  document.getElementById("form-rig").reset();
+  editandoRigId = null;
+  document.getElementById("modal-rig-titulo").textContent = "Nova rig";
+  if (r) {
+    editandoRigId = r.id;
+    document.getElementById("modal-rig-titulo").textContent = "Editar rig";
+    document.getElementById("rig-nome").value = r.nome || "";
+    document.getElementById("rig-moeda").value = r.moeda || "";
+    document.getElementById("rig-hashrate").value = Number(r.hashrate) > 0 ? r.hashrate : "";
+    document.getElementById("rig-hashrate-unidade").value = r.hashrate_unidade || "";
+    document.getElementById("rig-potencia").value = Number(r.potencia_w) > 0 ? r.potencia_w : "";
+    document.getElementById("rig-tarifa").value = Number(r.tarifa_kwh) > 0 ? r.tarifa_kwh : "";
+    document.getElementById("rig-producao").value = Number(r.producao_dia) > 0 ? r.producao_dia : "";
+    document.getElementById("rig-preco").value = Number(r.preco_moeda) > 0 ? r.preco_moeda : "";
+    document.getElementById("rig-observacoes").value = r.observacoes || "";
+  }
+  document.getElementById("modal-rig").classList.remove("oculto");
+}
+
+function abrirModalCanal(c) {
+  document.getElementById("form-canal").reset();
+  editandoCanalId = null;
+  document.getElementById("modal-canal-titulo").textContent = "Novo canal";
+  if (c) {
+    editandoCanalId = c.id;
+    document.getElementById("modal-canal-titulo").textContent = "Editar canal";
+    document.getElementById("can-nome").value = c.nome || "";
+    document.getElementById("can-plataforma").value = c.plataforma || "";
+    document.getElementById("can-formato").value = c.formato || "";
+    document.getElementById("can-inscritos").value = Number(c.inscritos) > 0 ? c.inscritos : "";
+    document.getElementById("can-rpm").value = Number(c.rpm) > 0 ? c.rpm : "";
+    document.getElementById("can-receita").value = Number(c.receita_mensal) > 0 ? c.receita_mensal : "";
+    document.getElementById("can-link").value = c.link || "";
+    document.getElementById("can-observacoes").value = c.observacoes || "";
+  }
+  document.getElementById("modal-canal").classList.remove("oculto");
+}
+
+document.getElementById("btn-novo-cripto").addEventListener("click", () => abrirModalCripto());
+document.getElementById("btn-nova-rig").addEventListener("click", () => abrirModalRig());
+document.getElementById("btn-novo-canal").addEventListener("click", () => abrirModalCanal());
+
+document.getElementById("form-cripto").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const dados = {
+    moeda: document.getElementById("cri-moeda").value.trim(),
+    corretora: document.getElementById("cri-corretora").value.trim(),
+    quantidade: document.getElementById("cri-qtd").value,
+    preco_medio: document.getElementById("cri-preco-medio").value,
+    preco_atual: document.getElementById("cri-preco-atual").value,
+    observacoes: document.getElementById("cri-observacoes").value.trim(),
+  };
+  try {
+    const url = editandoCriptoId ? "/api/cripto/" + editandoCriptoId : "/api/cripto";
+    await api(url, { method: editandoCriptoId ? "PUT" : "POST", corpo: JSON.stringify(dados) });
+    mostrarToast(editandoCriptoId ? "Ativo atualizado!" : "Moeda adicionada!");
+    editandoCriptoId = null;
+    document.getElementById("modal-cripto").classList.add("oculto");
+    await carregarCripto();
+  } catch (err) {
+    mostrarToast(err.message, true);
+  }
+});
+
+document.getElementById("form-rig").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const dados = {
+    nome: document.getElementById("rig-nome").value.trim(),
+    moeda: document.getElementById("rig-moeda").value.trim(),
+    hashrate: document.getElementById("rig-hashrate").value,
+    hashrate_unidade: document.getElementById("rig-hashrate-unidade").value,
+    potencia_w: document.getElementById("rig-potencia").value,
+    tarifa_kwh: document.getElementById("rig-tarifa").value,
+    producao_dia: document.getElementById("rig-producao").value,
+    preco_moeda: document.getElementById("rig-preco").value,
+    observacoes: document.getElementById("rig-observacoes").value.trim(),
+  };
+  try {
+    const url = editandoRigId ? "/api/rigs/" + editandoRigId : "/api/rigs";
+    await api(url, { method: editandoRigId ? "PUT" : "POST", corpo: JSON.stringify(dados) });
+    mostrarToast(editandoRigId ? "Rig atualizada!" : "Rig cadastrada!");
+    editandoRigId = null;
+    document.getElementById("modal-rig").classList.add("oculto");
+    await carregarRigs();
+  } catch (err) {
+    mostrarToast(err.message, true);
+  }
+});
+
+document.getElementById("form-canal").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const dados = {
+    nome: document.getElementById("can-nome").value.trim(),
+    plataforma: document.getElementById("can-plataforma").value,
+    formato: document.getElementById("can-formato").value,
+    inscritos: document.getElementById("can-inscritos").value,
+    rpm: document.getElementById("can-rpm").value,
+    receita_mensal: document.getElementById("can-receita").value,
+    link: document.getElementById("can-link").value.trim(),
+    observacoes: document.getElementById("can-observacoes").value.trim(),
+  };
+  try {
+    const url = editandoCanalId ? "/api/canais/" + editandoCanalId : "/api/canais";
+    await api(url, { method: editandoCanalId ? "PUT" : "POST", corpo: JSON.stringify(dados) });
+    mostrarToast(editandoCanalId ? "Canal atualizado!" : "Canal cadastrado!");
+    editandoCanalId = null;
+    document.getElementById("modal-canal").classList.add("oculto");
+    await carregarCanais();
+  } catch (err) {
+    mostrarToast(err.message, true);
+  }
+});
+
+async function excluirCripto(id) {
+  const c = estado.cripto.find((x) => x.id === id);
+  if (!c) return;
+  if (!(await confirmar(`Remover ${c.moeda} da carteira?`))) return;
+  try {
+    await api("/api/cripto/" + id, { method: "DELETE" });
+    mostrarToast("Ativo removido.");
+    await carregarCripto();
+  } catch (e) {
+    mostrarToast(e.message, true);
+  }
+}
+
+async function excluirRig(id) {
+  const r = estado.rigs.find((x) => x.id === id);
+  if (!r) return;
+  if (!(await confirmar(`Excluir a rig "${r.nome}"?`))) return;
+  try {
+    await api("/api/rigs/" + id, { method: "DELETE" });
+    mostrarToast("Rig excluída.");
+    await carregarRigs();
+  } catch (e) {
+    mostrarToast(e.message, true);
+  }
+}
+
+async function excluirCanal(id) {
+  const c = estado.canais.find((x) => x.id === id);
+  if (!c) return;
+  if (!(await confirmar(`Excluir o canal "${c.nome}"?`))) return;
+  try {
+    await api("/api/canais/" + id, { method: "DELETE" });
+    mostrarToast("Canal excluído.");
+    await carregarCanais();
+  } catch (e) {
+    mostrarToast(e.message, true);
+  }
 }
 
 async function checarSessao() {
