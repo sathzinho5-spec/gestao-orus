@@ -160,6 +160,7 @@ async function carregarTudo() {
     renderizarOperacoes();
     renderizarMetasDashboard();
     verificarLembretes();
+    carregarIaConfig();
   } finally {
     mostrarCarregando(false);
   }
@@ -4272,6 +4273,69 @@ async function organizarEstrategiasSozinho() {
 }
 
 document.getElementById("btn-organizar-estrategias").addEventListener("click", organizarEstrategiasSozinho);
+
+async function carregarIaConfig() {
+  try {
+    const { json } = await api("/api/ia/config");
+    document.getElementById("ia-provedor").value = json.provedor || "desativada";
+    document.getElementById("ia-modelo").value = json.modelo || "";
+    const st = document.getElementById("ia-status");
+    if (json.provedor && json.provedor !== "desativada" && json.tem_chave) {
+      st.innerHTML = `<span class="tag tag-receita">Ativa (${escapeHtml(json.provedor)}${json.chave_mascarada ? " · " + escapeHtml(json.chave_mascarada) : ""})</span>`;
+    } else {
+      st.innerHTML = '<span class="tag tag-alugado">Desativada</span>';
+    }
+  } catch (e) {
+    /* mantém valores padrão */
+  }
+}
+
+document.getElementById("form-ia-config").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  try {
+    await api("/api/ia/config", {
+      method: "POST",
+      corpo: JSON.stringify({
+        provedor: document.getElementById("ia-provedor").value,
+        api_key: document.getElementById("ia-chave").value.trim(),
+        modelo: document.getElementById("ia-modelo").value.trim(),
+      }),
+    });
+    document.getElementById("ia-chave").value = "";
+    mostrarToast("Configuração da IA salva!");
+    await carregarIaConfig();
+  } catch (err) {
+    mostrarToast(err.message, true);
+  }
+});
+
+document.getElementById("btn-organizar-ia").addEventListener("click", async () => {
+  if (!estado.estrategias.length) {
+    mostrarToast("Não há estratégias para organizar.", true);
+    return;
+  }
+  if (!(await confirmar(
+    "A IA externa vai receber a lista das suas estratégias (títulos, nichos e etapas) para sugerir a organização.\n\nDeseja continuar?",
+    "Organizar com IA"
+  ))) return;
+  mostrarToast("Enviando para a IA, aguarde...");
+  try {
+    const { json } = await api("/api/ia/organizar", { method: "POST" });
+    await carregarEstrategias();
+    if (json.aplicadas && json.aplicadas.length) {
+      mostrarToast(json.mensagem);
+      const detalhes = json.aplicadas
+        .slice(0, 5)
+        .map((a) => `• ${a.titulo} → ${ETAPAS_EST[a.etapa] || a.etapa}`)
+        .join("\n");
+      setTimeout(() => mostrarToast(detalhes + (json.aplicadas.length > 5 ? `\n…e mais ${json.aplicadas.length - 5}` : "")), 600);
+    } else {
+      mostrarToast(json.mensagem || "A IA analisou e não sugeriu mudanças.");
+    }
+  } catch (err) {
+    mostrarToast(err.message, true);
+  }
+});
 
 document.getElementById("btn-sair").addEventListener("click", async () => {
   await api("/api/logout", { method: "POST" });

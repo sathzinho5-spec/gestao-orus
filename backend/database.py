@@ -206,6 +206,16 @@ def init_db():
         FOREIGN KEY (nicho_id) REFERENCES nichos (id) ON DELETE SET NULL
     );
 
+    CREATE TABLE IF NOT EXISTS configuracoes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL,
+        chave TEXT NOT NULL,
+        valor TEXT DEFAULT '',
+        atualizado_em TEXT NOT NULL,
+        UNIQUE (user_id, chave),
+        FOREIGN KEY (user_id) REFERENCES usuarios (id) ON DELETE CASCADE
+    );
+
     CREATE TABLE IF NOT EXISTS metricas (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         user_id INTEGER NOT NULL,
@@ -232,6 +242,7 @@ def init_db():
     CREATE INDEX IF NOT EXISTS idx_logs_user ON logs (user_id, id);
     CREATE INDEX IF NOT EXISTS idx_nichos_user ON nichos (user_id);
     CREATE INDEX IF NOT EXISTS idx_estrategias_user ON estrategias (user_id, nicho_id);
+    CREATE INDEX IF NOT EXISTS idx_config_user ON configuracoes (user_id, chave);
     """)
 
     cols = [r[1] for r in cur.execute("PRAGMA table_info(funcionarios)").fetchall()]

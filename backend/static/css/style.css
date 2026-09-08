@@ -3021,3 +3021,8 @@ input:focus, select:focus, textarea:focus {
 }
 
 #estrategias-canvas:active { cursor: grabbing; }
+
+.ia-status {
+  padding: 9px 0;
+  font-size: 13px;
+}

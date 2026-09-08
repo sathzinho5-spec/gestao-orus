@@ -754,6 +754,7 @@
         <button class="btn btn-primario" id="btn-nova-estrategia">+ Estratégia</button>
         <button class="btn btn-secundario" id="btn-novo-nicho">+ Nicho</button>
         <button class="btn btn-secundario" id="btn-organizar-estrategias" title="Sugere a etapa ideal de cada estratégia automaticamente">&#10024; Organizar sozinho</button>
+        <button class="btn btn-primario" id="btn-organizar-ia" title="Envia suas estratégias para a IA externa e aplica a organização sugerida">&#129302; Organizar com IA</button>
       </div>
 
       <div class="painel painel-mapa" id="painel-mapa-estrategias">
@@ -959,6 +960,40 @@
           <button class="btn btn-perigo" id="btn-restaurar-backup">Restaurar...</button>
           <input type="file" id="input-restaurar" accept=".json,application/json" class="oculto">
         </div>
+      </div>
+
+      <div class="painel">
+        <h3>IA Externa (organização automática)</h3>
+        <div class="config-info" style="margin-bottom:12px">
+          <div class="config-desc">Conecte uma chave de API para a IA organizar suas estratégias sozinha. Os dados saem do PC apenas nessa hora. Sem chave, o botão local continua funcionando.</div>
+        </div>
+        <form id="form-ia-config">
+          <div class="campos-duplos">
+            <div class="campo">
+              <label>Provedor</label>
+              <select id="ia-provedor">
+                <option value="desativada">Desativada (só organização local)</option>
+                <option value="grok">Grok (xAI)</option>
+                <option value="gemini">Gemini (Google)</option>
+              </select>
+            </div>
+            <div class="campo">
+              <label>Status</label>
+              <div class="ia-status" id="ia-status">—</div>
+            </div>
+          </div>
+          <div class="campos-duplos">
+            <div class="campo">
+              <label>Chave de API</label>
+              <input type="password" id="ia-chave" placeholder="Cole sua chave aqui" autocomplete="off">
+            </div>
+            <div class="campo">
+              <label>Modelo (opcional)</label>
+              <input type="text" id="ia-modelo" placeholder="Ex.: grok-3-mini ou gemini-2.0-flash" autocomplete="off">
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primario">Salvar configuração</button>
+        </form>
       </div>
 
       <div class="painel">

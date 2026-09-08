@@ -1413,6 +1413,197 @@ def excluir_estrategia(estrategia_id):
         registrar_log("excluiu", "estratégia", est["titulo"], "")
     return jsonify({"ok": True})
 
+def obter_config(user_id, chave, padrao=""):
+    conn = get_connection()
+    row = conn.execute(
+        "SELECT valor FROM configuracoes WHERE user_id = ? AND chave = ?",
+        (user_id, chave),
+    ).fetchone()
+    conn.close()
+    return row["valor"] if row else padrao
+
+
+def salvar_config(user_id, chave, valor):
+    conn = get_connection()
+    conn.execute(
+        """INSERT INTO configuracoes (user_id, chave, valor, atualizado_em)
+           VALUES (?, ?, ?, ?)
+           ON CONFLICT (user_id, chave) DO UPDATE SET valor = excluded.valor,
+           atualizado_em = excluded.atualizado_em""",
+        (user_id, chave, valor, now()),
+    )
+    conn.commit()
+    conn.close()
+
+
+@app.route("/api/ia/config", methods=["GET"])
+@login_required
+def ia_config_get():
+    provedor = obter_config(session["user_id"], "ia_provedor", "desativada")
+    chave = obter_config(session["user_id"], "ia_api_key", "")
+    modelo = obter_config(session["user_id"], "ia_modelo", "")
+    mascarada = ("…" + chave[-4:]) if len(chave) > 4 else ""
+    return jsonify({"provedor": provedor, "chave_mascarada": mascarada, "tem_chave": bool(chave), "modelo": modelo})
+
+
+@app.route("/api/ia/config", methods=["POST"])
+@login_required
+def ia_config_post():
+    dados = request.get_json() or {}
+    provedor = (dados.get("provedor") or "").strip().lower()
+    if provedor not in ("desativada", "grok", "gemini"):
+        return jsonify({"erro": "Provedor inválido (use grok ou gemini)."}), 400
+    salvar_config(session["user_id"], "ia_provedor", provedor)
+    if "api_key" in dados and dados.get("api_key"):
+        salvar_config(session["user_id"], "ia_api_key", dados.get("api_key").strip())
+    if "modelo" in dados:
+        salvar_config(session["user_id"], "ia_modelo", (dados.get("modelo") or "").strip())
+    registrar_log("configurou", "ia", provedor, "")
+    return jsonify({"ok": True})
+
+
+def chamar_ia_organizar(provedor, api_key, modelo, prompt):
+    import urllib.request
+    if provedor == "grok":
+        modelo_final = modelo or "grok-3-mini"
+        corpo = json.dumps({
+            "model": modelo_final,
+            "messages": [
+                {"role": "system", "content": "Você responde SOMENTE com JSON válido, sem markdown, sem explicações."},
+                {"role": "user", "content": prompt},
+            ],
+            "response_format": {"type": "json_object"},
+            "temperature": 0.2,
+        }).encode("utf-8")
+        req = urllib.request.Request(
+            "https://api.x.ai/v1/chat/completions",
+            data=corpo,
+            headers={"Content-Type": "application/json", "Authorization": "Bearer " + api_key},
+            method="POST",
+        )
+    else:
+        modelo_final = modelo or "gemini-2.0-flash"
+        corpo = json.dumps({
+            "system_instruction": {"parts": [{"text": "Você responde SOMENTE com JSON válido, sem markdown, sem explicações."}]},
+            "contents": [{"parts": [{"text": prompt}]}],
+            "generationConfig": {"responseMimeType": "application/json", "temperature": 0.2},
+        }).encode("utf-8")
+        req = urllib.request.Request(
+            "https://generativelanguage.googleapis.com/v1beta/models/" + modelo_final + ":generateContent?key=" + api_key,
+            data=corpo,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+    with urllib.request.urlopen(req, timeout=90) as resp:
+        bruto = json.loads(resp.read().decode("utf-8"))
+    if provedor == "grok":
+        return bruto["choices"][0]["message"]["content"]
+    return bruto["candidates"][0]["content"]["parts"][0]["text"]
+
+
+def extrair_lista_organizacao(texto):
+    t = (texto or "").strip()
+    if t.startswith("```"):
+        t = t.split("\n", 1)[1] if "\n" in t else t
+        if t.rstrip().endswith("```"):
+            t = t.rstrip()[:-3]
+    try:
+        dados = json.loads(t)
+    except Exception:
+        return []
+    if isinstance(dados, list):
+        return dados
+    if isinstance(dados, dict):
+        for chave in ("organizacao", "estrategias", "items", "itens", "mudancas"):
+            if isinstance(dados.get(chave), list):
+                return dados[chave]
+    return []
+
+
+@app.route("/api/ia/organizar", methods=["POST"])
+@login_required
+def ia_organizar():
+    uid = session["user_id"]
+    provedor = obter_config(uid, "ia_provedor", "desativada")
+    api_key = obter_config(uid, "ia_api_key", "")
+    modelo = obter_config(uid, "ia_modelo", "")
+    if provedor not in ("grok", "gemini") or not api_key:
+        return jsonify({"erro": "Configure um provedor de IA e a chave de API nas Configurações."}), 400
+
+    conn = get_connection()
+    nichos = [dict(r) for r in conn.execute(
+        "SELECT id, nome FROM nichos WHERE user_id = ? ORDER BY nome", (uid,)).fetchall()]
+    estrategias = [dict(r) for r in conn.execute(
+        "SELECT id, nicho_id, titulo, tipo, etapa, conteudo FROM estrategias WHERE user_id = ?", (uid,)).fetchall()]
+    conn.close()
+
+    if not estrategias:
+        return jsonify({"erro": "Não há estratégias para organizar."}), 400
+
+    prompt = (
+        "Você é um organizador de estratégias de negócio. Analise a lista abaixo e devolva SOMENTE um JSON "
+        "com as mudanças necessárias de etapa (e nicho, se estiver claramente errado).\n"
+        "Etapas válidas: planejamento, teste, validada, escalando.\n"
+        "Formato exato: {\"organizacao\": [{\"id\": 1, \"etapa\": \"teste\", \"motivo\": \"curto\"}]}\n"
+        "Inclua apenas itens que realmente precisam mudar de etapa. Seja conservador.\n\n"
+        "NICHOS: " + json.dumps([{"id": n["id"], "nome": n["nome"]} for n in nichos], ensure_ascii=False) + "\n"
+        "ESTRATEGIAS: " + json.dumps(estrategias, ensure_ascii=False)
+    )
+
+    try:
+        resposta = chamar_ia_organizar(provedor, api_key, modelo, prompt)
+    except Exception as e:
+        return jsonify({"erro": "Falha ao chamar a IA: " + str(e)[:160]}), 502
+
+    mudancas = extrair_lista_organizacao(resposta)
+    aplicadas = []
+    ignoradas = 0
+    conn = get_connection()
+    for m in mudancas:
+        try:
+            eid = int(m.get("id"))
+        except (TypeError, ValueError):
+            ignoradas += 1
+            continue
+        etapa = (m.get("etapa") or "").strip().lower()
+        if etapa not in ETAPAS_ESTRATEGIA:
+            ignoradas += 1
+            continue
+        existe = conn.execute(
+            "SELECT id, titulo, etapa FROM estrategias WHERE id = ? AND user_id = ?",
+            (eid, uid),
+        ).fetchone()
+        if not existe:
+            ignoradas += 1
+            continue
+        nicho_id = None
+        if m.get("nicho_id") is not None:
+            try:
+                nid = int(m.get("nicho_id"))
+            except (TypeError, ValueError):
+                nid = None
+            if nid:
+                ok = conn.execute(
+                    "SELECT id FROM nichos WHERE id = ? AND user_id = ?", (nid, uid)
+                ).fetchone()
+                nicho_id = ok["id"] if ok else None
+        if etapa == existe["etapa"] and (nicho_id is None or nicho_id == existe["nicho_id"] if "nicho_id" in existe.keys() else True):
+            continue
+        if nicho_id is not None:
+            conn.execute("UPDATE estrategias SET etapa = ?, nicho_id = ? WHERE id = ?",
+                         (etapa, nicho_id, eid))
+        else:
+            conn.execute("UPDATE estrategias SET etapa = ? WHERE id = ?", (etapa, eid))
+        aplicadas.append({"titulo": existe["titulo"], "etapa": etapa,
+                          "motivo": (m.get("motivo") or "")[:140]})
+    conn.commit()
+    conn.close()
+
+    registrar_log("organizou", "ia", provedor, f"{len(aplicadas)} mudança(s) aplicada(s)")
+    return jsonify({"ok": True, "aplicadas": aplicadas, "ignoradas": ignoradas,
+                    "mensagem": f"IA aplicou {len(aplicadas)} mudança(s)." if aplicadas
+                    else "A IA analisou e não sugeriu mudanças."})
+
 @app.route("/api/logs", methods=["GET"])
 @login_required
 def listar_logs():
