@@ -1,3 +1,16 @@
+// ---------------------------------------------------------------
+// CSRF: token da sessao injetado em toda requisicao mutante
+// ---------------------------------------------------------------
+let CSRF_TOKEN = "";
+const _fetchNativo = window.fetch.bind(window);
+window.fetch = function (url, opcoes = {}) {
+  const metodo = (opcoes.method || "GET").toUpperCase();
+  if (CSRF_TOKEN && metodo !== "GET" && metodo !== "HEAD" && metodo !== "OPTIONS") {
+    opcoes.headers = { ...(opcoes.headers || {}), "X-CSRF-Token": CSRF_TOKEN };
+  }
+  return _fetchNativo(url, opcoes);
+};
+
 const estado = {
   negocios: [],
   transacoes: [],
@@ -49,6 +62,12 @@ async function api(url, opcoes = {}) {
   const json = await resp.json();
   if (!resp.ok && json.erro) throw new Error(json.erro);
   return { status: resp.status, json };
+}
+
+// Endpoints paginados devolvem { items, total, page, per_page }
+function itens(json) {
+  if (Array.isArray(json)) return json;
+  return json && Array.isArray(json.items) ? json.items : [];
 }
 
 function mostrarToast(texto, erro = false) {
@@ -139,6 +158,7 @@ async function iniciar() {
     window.location.href = "/login.html";
     return;
   }
+  CSRF_TOKEN = sessao.csrf_token || "";
   document.getElementById("usuario-nome").textContent = sessao.nome;
   document.getElementById("usuario-user").textContent = "@" + sessao.username;
   document.getElementById("avatar-nome").textContent = sessao.nome.charAt(0).toUpperCase();
@@ -171,7 +191,7 @@ async function carregarTudo() {
 
 async function carregarNegocios() {
   const { json } = await api("/api/negocios");
-  estado.negocios = json;
+  estado.negocios = itens(json);
   renderizarNegocios();
 }
 
@@ -767,9 +787,10 @@ function renderizarGraficosDashboard(resumo) {
 
   const total = despesas.reduce((s, c) => s + Number(c.total || 0), 0);
   if (!despesas.length || total <= 0) {
-    donut.style.background = "var(--cinza-100)";
+    donut.style.display = "none";
     legenda.innerHTML = '<li class="texto-mutado">Sem despesas registradas ainda.</li>';
   } else {
+    donut.style.display = "";
     let acumulado = 0;
     const partes = despesas.map((c, i) => {
       const pctIni = (acumulado / total) * 100;
@@ -837,6 +858,13 @@ function renderizarGraficoMensal(porMes) {
     container.innerHTML = '<div id="grafico-vazio" class="grafico-vazio">Sem lançamentos no período para exibir o gráfico.</div>';
     return;
   }
+  // A API pode não enviar "saldo" em por_mes — normaliza antes de calcular alturas
+  porMes = porMes.map((m) => {
+    const receitas = Number(m.receitas || 0);
+    const despesas = Number(m.despesas || 0);
+    const saldo = m.saldo === undefined || m.saldo === null ? receitas - despesas : Number(m.saldo);
+    return { ...m, receitas, despesas, saldo };
+  });
   const max = Math.max(...porMes.map((m) => Math.max(m.receitas, m.despesas, Math.abs(m.saldo))), 1);
 
   container.innerHTML = "";
@@ -1046,7 +1074,7 @@ async function carregarTransacoes() {
   if (negocio) params.set("negocio_id", negocio);
   if (tipo) params.set("tipo", tipo);
   const { json } = await api("/api/transacoes?" + params.toString());
-  estado.transacoes = json;
+  estado.transacoes = itens(json);
   renderizarTransacoes();
 }
 
@@ -1157,6 +1185,16 @@ function formatarDataPt(data) {
   const partes = data.split("-");
   if (partes.length !== 3) return data;
   return `${partes[2]}/${partes[1]}/${partes[0]}`;
+}
+
+const MESES_CURTOS = ["JAN", "FEV", "MAR", "ABR", "MAI", "JUN", "JUL", "AGO", "SET", "OUT", "NOV", "DEZ"];
+
+function mesCurto(data) {
+  if (!data) return "";
+  const partes = data.split("-");
+  if (partes.length !== 3) return "";
+  const mes = MESES_CURTOS[parseInt(partes[1], 10) - 1] || "";
+  return mes ? `${mes}/${partes[0].slice(2)}` : "";
 }
 
 function renderizarFuncionarios() {
@@ -1398,7 +1436,7 @@ formFuncionario.addEventListener("submit", async (e) => {
 
 async function carregarVeiculos() {
   const { json } = await api("/api/veiculos");
-  estado.veiculos = json;
+  estado.veiculos = itens(json);
   renderizarVeiculos();
 }
 
@@ -1557,7 +1595,7 @@ formVeiculo.addEventListener("submit", async (e) => {
 
 async function carregarReunioes() {
   const { json } = await api("/api/reunioes");
-  estado.reunioes = json;
+  estado.reunioes = itens(json);
   renderizarReunioes();
 }
 
@@ -1601,7 +1639,7 @@ function renderizarReunioes() {
       <div class="reuniao-cabecalho">
         <div class="reuniao-data">
           <div class="reuniao-dia">${formatarDataPt(r.data).slice(0, 2)}</div>
-          <div class="reuniao-mes">${formatarDataPt(r.data).slice(3)}</div>
+          <div class="reuniao-mes">${mesCurto(r.data)}</div>
         </div>
         <div class="reuniao-info">
           <div class="reuniao-titulo">${escapeHtml(r.titulo)}</div>
@@ -1855,7 +1893,7 @@ formInvestimento.addEventListener("submit", async (e) => {
 
 async function carregarContatos() {
   const { json } = await api("/api/contatos");
-  estado.contatos = json;
+  estado.contatos = itens(json);
   renderizarContatos();
 }
 

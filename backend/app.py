@@ -5,12 +5,24 @@ import json
 import calendar
 import unicodedata
 from functools import wraps
-from datetime import datetime
-from flask import Flask, jsonify, request, session, send_from_directory, Response
+from datetime import datetime, timedelta
+from flask import Flask, jsonify, request, session, send_from_directory, Response, g
 from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.utils import secure_filename
+from dotenv import load_dotenv
+
+# Carrega variaveis de ambiente do .env
+load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".env"))
 
 from database import init_db, get_connection, now
+from validation import (validar, LoginSchema, RegistrarSchema, NegocioSchema,
+                        TransacaoSchema, FuncionarioSchema, VeiculoSchema,
+                        ContatoSchema, InvestimentoSchema, ReuniaoSchema,
+                        ConfiguracaoSchema)
+from pagination import get_pagination_params, paginated_response
+from csrf import gerar_csrf_token, validar_csrf
+from utils import *
+from blueprints.auth import auth_bp
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 STATIC_DIR = os.path.join(BASE_DIR, "static")
@@ -19,47 +31,77 @@ FOTOS_DIR = os.path.join(DATA_DIR, "fotos")
 ANEXOS_DIR = os.path.join(DATA_DIR, "anexos")
 ALLOWED_ANEXO = {"pdf", "png", "jpg", "jpeg", "webp"}
 
+# Configuracoes de seguranca via .env
+SECRET_KEY = os.getenv("SECRET_KEY", "dev-only-insecure-key-change-me")
+SESSION_TIMEOUT_MINUTES = int(os.getenv("SESSION_TIMEOUT_MINUTES", "30"))
+MAX_LOGIN_ATTEMPTS = int(os.getenv("MAX_LOGIN_ATTEMPTS", "5"))
+LOCKOUT_MINUTES = int(os.getenv("LOCKOUT_MINUTES", "15"))
+
 app = Flask(__name__, static_folder=STATIC_DIR)
-app.secret_key = "gestor-negocios-secret-key-2026"
+app.secret_key = SECRET_KEY
 
-def parse_float(valor):
-    if valor is None:
-        return 0.0
-    s = str(valor).strip().replace(" ", "")
-    if not s:
-        return 0.0
-    try:
-        if "," in s:
-            s = s.replace(".", "").replace(",", ".")
-            return float(s)
-        if "." in s:
-            partes = s.split(".")
-            if len(partes) > 1 and all(len(p) == 3 for p in partes[1:]):
-                s = s.replace(".", "")
-            return float(s)
-        return float(s)
-    except (TypeError, ValueError):
-        return 0.0
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(minutes=SESSION_TIMEOUT_MINUTES)
 
-def login_required(f):
-    @wraps(f)
-    def wrapper(*args, **kwargs):
-        if "user_id" not in session:
-            return jsonify({"erro": "Não autenticado"}), 401
-        return f(*args, **kwargs)
-    return wrapper
+# Blueprint de autenticacao
+app.register_blueprint(auth_bp)
 
-def registrar_log(acao, entidade="", nome="", detalhes=""):
-    try:
-        conn = get_connection()
-        conn.execute(
-            "INSERT INTO logs (user_id, acao, entidade, nome, detalhes, criado_em) VALUES (?, ?, ?, ?, ?, ?)",
-            (session["user_id"], acao, entidade, nome, detalhes, now()),
-        )
-        conn.commit()
-        conn.close()
-    except Exception:
-        pass
+def _check_rate_limit(key):
+    """Mantido por compatibilidade: a logica vive no blueprint de auth."""
+    return False, 0
+
+# Headers de seguranca
+@app.after_request
+def add_security_headers(response):
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["X-XSS-Protection"] = "1; mode=block"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    # CSP
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; "
+        "script-src 'self' 'unsafe-inline' 'unsafe-eval'; "
+        "style-src 'self' 'unsafe-inline'; "
+        "img-src 'self' data:; "
+        "font-src 'self'; "
+        "connect-src 'self'; "
+        "frame-ancestors 'none'; "
+        "base-uri 'self'; "
+        "form-action 'self'"
+    )
+    return response
+
+# Timeout de sessao por inatividade
+@app.before_request
+def check_session_timeout():
+    if "user_id" in session:
+        last_activity = session.get("last_activity")
+        if last_activity:
+            try:
+                last = datetime.fromisoformat(last_activity)
+                if datetime.now() - last > timedelta(minutes=SESSION_TIMEOUT_MINUTES):
+                    session.clear()
+                    return jsonify({"erro": "Sessao expirada por inatividade."}), 401
+            except (ValueError, TypeError):
+                pass
+        session["last_activity"] = datetime.now().isoformat()
+        session.permanent = True
+
+# Protecao CSRF em requisicoes mutantes da API
+CSRF_EXEMPT = {"/api/login", "/api/registrar"}
+
+@app.before_request
+def csrf_protect():
+    if app.config.get("TESTING"):
+        return None
+    if request.method in ("GET", "HEAD", "OPTIONS"):
+        return None
+    if request.path in CSRF_EXEMPT:
+        return None
+    if request.path.startswith("/api/") and not validar_csrf():
+        return jsonify({"erro": "Token CSRF invalido ou ausente. Recarregue a pagina."}), 403
+    return None
 
 @app.route("/")
 def index():
@@ -69,120 +111,15 @@ def index():
 def static_files(path):
     return send_from_directory(STATIC_DIR, path)
 
-@app.route("/api/registrar", methods=["POST"])
-def registrar():
-    dados = request.get_json() or {}
-    nome = (dados.get("nome") or "").strip()
-    username = (dados.get("username") or "").strip()
-    senha = dados.get("senha") or ""
-
-    if not nome or not username or not senha:
-        return jsonify({"erro": "Preencha nome, usuário e senha."}), 400
-    if len(senha) < 6:
-        return jsonify({"erro": "A senha deve ter pelo menos 6 caracteres."}), 400
-
-    conn = get_connection()
-    existe = conn.execute(
-        "SELECT id FROM usuarios WHERE username = ?", (username,)
-    ).fetchone()
-    if existe:
-        conn.close()
-        return jsonify({"erro": "Este usuário já está cadastrado."}), 409
-
-    cur = conn.execute(
-        "INSERT INTO usuarios (nome, username, senha_hash, criado_em) VALUES (?, ?, ?, ?)",
-        (nome, username, generate_password_hash(senha), now()),
-    )
-    conn.commit()
-    novo_id = cur.lastrowid
-    conn.close()
-    try:
-        conn = get_connection()
-        conn.execute(
-            "INSERT INTO logs (user_id, acao, entidade, nome, detalhes, criado_em) VALUES (?, ?, ?, ?, ?, ?)",
-            (novo_id, "criou", "conta", nome, "Usuário @" + username + " cadastrado", now()),
-        )
-        conn.commit()
-        conn.close()
-    except Exception:
-        pass
-    return jsonify({"ok": True, "mensagem": "Cadastro realizado com sucesso!"})
-
-@app.route("/api/login", methods=["POST"])
-def login():
-    dados = request.get_json() or {}
-    username = (dados.get("username") or "").strip()
-    senha = dados.get("senha") or ""
-
-    conn = get_connection()
-    user = conn.execute(
-        "SELECT * FROM usuarios WHERE username = ?", (username,)
-    ).fetchone()
-    conn.close()
-
-    if not user or not check_password_hash(user["senha_hash"], senha):
-        return jsonify({"erro": "Usuário ou senha incorretos."}), 401
-
-    session.clear()
-    session["user_id"] = user["id"]
-    session["username"] = user["username"]
-    session["nome"] = user["nome"]
-    registrar_log("entrou", "sessão", user["nome"], "Login realizado")
-    return jsonify({"ok": True, "usuario": user["nome"]})
-
-@app.route("/api/logout", methods=["POST"])
-def logout():
-    if "user_id" in session:
-        registrar_log("saiu", "sessão", session.get("nome", ""), "Logout")
-    session.clear()
-    return jsonify({"ok": True})
-
-@app.route("/api/me")
-def me():
-    if "user_id" not in session:
-        return jsonify({"autenticado": False}), 200
-    return jsonify({
-        "autenticado": True,
-        "nome": session.get("nome"),
-        "username": session.get("username"),
-    })
-
-@app.route("/api/alterar-senha", methods=["POST"])
-@login_required
-def alterar_senha():
-    dados = request.get_json() or {}
-    senha_atual = dados.get("senha_atual") or ""
-    nova_senha = dados.get("nova_senha") or ""
-
-    if len(nova_senha) < 6:
-        return jsonify({"erro": "A nova senha deve ter pelo menos 6 caracteres."}), 400
-
-    conn = get_connection()
-    user = conn.execute(
-        "SELECT * FROM usuarios WHERE id = ?", (session["user_id"],)
-    ).fetchone()
-
-    if not user or not check_password_hash(user["senha_hash"], senha_atual):
-        conn.close()
-        return jsonify({"erro": "Senha atual incorreta."}), 401
-
-    if check_password_hash(user["senha_hash"], nova_senha):
-        conn.close()
-        return jsonify({"erro": "A nova senha deve ser diferente da atual."}), 400
-
-    conn.execute(
-        "UPDATE usuarios SET senha_hash = ? WHERE id = ?",
-        (generate_password_hash(nova_senha), session["user_id"]),
-    )
-    conn.commit()
-    conn.close()
-    registrar_log("alterou", "conta", user["nome"], "Senha alterada")
-    return jsonify({"ok": True, "mensagem": "Senha alterada com sucesso!"})
-
 @app.route("/api/negocios", methods=["GET"])
 @login_required
 def listar_negocios():
+    page, per_page, offset = get_pagination_params()
     conn = get_connection()
+    total = conn.execute(
+        "SELECT COUNT(*) AS c FROM negocios WHERE user_id = ?",
+        (session["user_id"],),
+    ).fetchone()["c"]
     rows = conn.execute(
         """SELECT n.*,
                   (SELECT COUNT(*) FROM transacoes t WHERE t.negocio_id = n.id AND t.tipo = 'receita') AS qtd_receitas,
@@ -190,16 +127,20 @@ def listar_negocios():
                   (SELECT COUNT(*) FROM transacoes t WHERE t.negocio_id = n.id) AS qtd_transacoes,
                   COALESCE((SELECT SUM(t.valor) FROM transacoes t WHERE t.negocio_id = n.id AND t.tipo = 'receita'), 0) AS total_receitas,
                   COALESCE((SELECT SUM(t.valor) FROM transacoes t WHERE t.negocio_id = n.id AND t.tipo = 'despesa'), 0) AS total_despesas
-           FROM negocios n WHERE n.user_id = ? ORDER BY n.criado_em DESC""",
-        (session["user_id"],),
+           FROM negocios n WHERE n.user_id = ?
+           ORDER BY n.criado_em DESC LIMIT ? OFFSET ?""",
+        (session["user_id"], per_page, offset),
     ).fetchall()
     conn.close()
-    return jsonify([dict(r) for r in rows])
+    return jsonify(paginated_response([dict(r) for r in rows], total, page, per_page))
 
 @app.route("/api/negocios", methods=["POST"])
 @login_required
 def criar_negocio():
     dados = dados_ou_form()
+    _, erro_val = validar_dados(NegocioSchema, dados)
+    if erro_val:
+        return jsonify({"erro": "Dados invalidos: " + erro_val}), 400
     nome = (dados.get("nome") or "").strip()
     tipo = dados.get("tipo")
     if not nome or tipo not in ("digital", "fisico"):
@@ -400,34 +341,41 @@ def excluir_negocio(negocio_id):
 @app.route("/api/transacoes", methods=["GET"])
 @login_required
 def listar_transacoes():
+    page, per_page, offset = get_pagination_params()
     negocio_id = request.args.get("negocio_id", type=int)
     tipo = request.args.get("tipo")
     mes = request.args.get("mes")
 
-    sql = "SELECT * FROM transacoes WHERE user_id = ?"
+    filtro = " FROM transacoes WHERE user_id = ?"
     params = [session["user_id"]]
 
     if negocio_id:
-        sql += " AND negocio_id = ?"
+        filtro += " AND negocio_id = ?"
         params.append(negocio_id)
     if tipo in ("receita", "despesa"):
-        sql += " AND tipo = ?"
+        filtro += " AND tipo = ?"
         params.append(tipo)
     if mes:
-        sql += " AND substr(data, 1, 7) = ?"
+        filtro += " AND substr(data, 1, 7) = ?"
         params.append(mes)
 
-    sql += " ORDER BY data DESC, id DESC"
-
     conn = get_connection()
-    rows = conn.execute(sql, params).fetchall()
+    total = conn.execute("SELECT COUNT(*) AS c" + filtro, params).fetchone()["c"]
+    rows = conn.execute(
+        "SELECT *" + filtro + " ORDER BY data DESC, id DESC LIMIT ? OFFSET ?",
+        params + [per_page, offset],
+    ).fetchall()
     conn.close()
-    return jsonify([dict(r) for r in rows])
+    return jsonify(paginated_response([dict(r) for r in rows], total, page, per_page))
 
 @app.route("/api/transacoes", methods=["POST"])
 @login_required
 def criar_transacao():
     dados = request.get_json() or {}
+    dados.setdefault("categoria", "Geral")
+    _, erro_val = validar_dados(TransacaoSchema, dados)
+    if erro_val:
+        return jsonify({"erro": "Dados invalidos: " + erro_val}), 400
     tipo = dados.get("tipo")
     if tipo not in ("receita", "despesa"):
         return jsonify({"erro": "Tipo inválido (use receita ou despesa)."}), 400
@@ -622,24 +570,6 @@ def resumo_financeiro():
 
 ALLOWED_EXT = {"png", "jpg", "jpeg", "gif", "webp"}
 
-def dados_ou_form():
-    """Aceita corpo JSON ou multipart/form-data nos POSTs."""
-    if request.form:
-        return {chave: request.form.get(chave) for chave in request.form}
-    return request.get_json(silent=True) or {}
-
-def salvar_foto(arquivo):
-    if not arquivo or not arquivo.filename:
-        return ""
-    ext = arquivo.filename.rsplit(".", 1)[-1].lower()
-    if ext not in ALLOWED_EXT:
-        return ""
-    os.makedirs(FOTOS_DIR, exist_ok=True)
-    nome_seguro = secure_filename(arquivo.filename)
-    nome_final = f"{datetime.now().strftime('%Y%m%d%H%M%S')}_{nome_seguro}"
-    arquivo.save(os.path.join(FOTOS_DIR, nome_final))
-    return nome_final
-
 @app.route("/fotos/<path:nome>")
 def servir_foto(nome):
     return send_from_directory(FOTOS_DIR, nome)
@@ -663,6 +593,9 @@ def listar_funcionarios():
 @app.route("/api/funcionarios", methods=["POST"])
 @login_required
 def criar_funcionario():
+    _, erro_val = validar_dados(FuncionarioSchema, dados_ou_form())
+    if erro_val:
+        return jsonify({"erro": "Dados invalidos: " + erro_val}), 400
     nome = (request.form.get("nome") or "").strip()
     if not nome:
         return jsonify({"erro": "Informe o nome do funcionário."}), 400
@@ -781,17 +714,25 @@ def listar_pontos(func_id):
 @app.route("/api/veiculos", methods=["GET"])
 @login_required
 def listar_veiculos():
+    page, per_page, offset = get_pagination_params()
     conn = get_connection()
-    rows = conn.execute(
-        "SELECT * FROM veiculos WHERE user_id = ? ORDER BY criado_em DESC",
+    total = conn.execute(
+        "SELECT COUNT(*) AS c FROM veiculos WHERE user_id = ?",
         (session["user_id"],),
+    ).fetchone()["c"]
+    rows = conn.execute(
+        "SELECT * FROM veiculos WHERE user_id = ? ORDER BY criado_em DESC LIMIT ? OFFSET ?",
+        (session["user_id"], per_page, offset),
     ).fetchall()
     conn.close()
-    return jsonify([dict(r) for r in rows])
+    return jsonify(paginated_response([dict(r) for r in rows], total, page, per_page))
 
 @app.route("/api/veiculos", methods=["POST"])
 @login_required
 def criar_veiculo():
+    _, erro_val = validar_dados(VeiculoSchema, dados_ou_form())
+    if erro_val:
+        return jsonify({"erro": "Dados invalidos: " + erro_val}), 400
     modelo = (request.form.get("modelo") or "").strip()
     propriedade = request.form.get("propriedade")
     if not modelo or propriedade not in ("proprio", "alugado"):
@@ -852,18 +793,26 @@ def excluir_veiculo(veiculo_id):
 @app.route("/api/reunioes", methods=["GET"])
 @login_required
 def listar_reunioes():
+    page, per_page, offset = get_pagination_params()
     conn = get_connection()
-    rows = conn.execute(
-        "SELECT * FROM reunioes WHERE user_id = ? ORDER BY data, hora",
+    total = conn.execute(
+        "SELECT COUNT(*) AS c FROM reunioes WHERE user_id = ?",
         (session["user_id"],),
+    ).fetchone()["c"]
+    rows = conn.execute(
+        "SELECT * FROM reunioes WHERE user_id = ? ORDER BY data, hora LIMIT ? OFFSET ?",
+        (session["user_id"], per_page, offset),
     ).fetchall()
     conn.close()
-    return jsonify([dict(r) for r in rows])
+    return jsonify(paginated_response([dict(r) for r in rows], total, page, per_page))
 
 @app.route("/api/reunioes", methods=["POST"])
 @login_required
 def criar_reuniao():
     dados = request.get_json() or {}
+    _, erro_val = validar_dados(ReuniaoSchema, dados)
+    if erro_val:
+        return jsonify({"erro": "Dados invalidos: " + erro_val}), 400
     titulo = (dados.get("titulo") or "").strip()
     data = (dados.get("data") or "").strip()
     if not titulo or not data:
@@ -927,6 +876,9 @@ def listar_investimentos():
 @login_required
 def criar_investimento():
     dados = request.get_json() or {}
+    _, erro_val = validar_dados(InvestimentoSchema, dados)
+    if erro_val:
+        return jsonify({"erro": "Dados invalidos: " + erro_val}), 400
     nome = (dados.get("nome") or "").strip()
     if not nome:
         return jsonify({"erro": "Informe o nome do investimento."}), 400
@@ -1047,18 +999,26 @@ def excluir_investimento(investimento_id):
 @app.route("/api/contatos", methods=["GET"])
 @login_required
 def listar_contatos():
+    page, per_page, offset = get_pagination_params()
     conn = get_connection()
-    rows = conn.execute(
-        "SELECT * FROM contatos WHERE user_id = ? ORDER BY nome ASC",
+    total = conn.execute(
+        "SELECT COUNT(*) AS c FROM contatos WHERE user_id = ?",
         (session["user_id"],),
+    ).fetchone()["c"]
+    rows = conn.execute(
+        "SELECT * FROM contatos WHERE user_id = ? ORDER BY nome ASC LIMIT ? OFFSET ?",
+        (session["user_id"], per_page, offset),
     ).fetchall()
     conn.close()
-    return jsonify([dict(r) for r in rows])
+    return jsonify(paginated_response([dict(r) for r in rows], total, page, per_page))
 
 @app.route("/api/contatos", methods=["POST"])
 @login_required
 def criar_contato():
     dados = dados_ou_form()
+    _, erro_val = validar_dados(ContatoSchema, dados)
+    if erro_val:
+        return jsonify({"erro": "Dados invalidos: " + erro_val}), 400
     nome = (dados.get("nome") or "").strip()
     if not nome:
         return jsonify({"erro": "Informe o nome do contato."}), 400
@@ -1433,6 +1393,29 @@ def excluir_estrategia(estrategia_id):
         registrar_log("excluiu", "estratégia", est["titulo"], "")
     return jsonify({"ok": True})
 
+
+CAMPOS_NUMERICOS = {
+    "investimento_inicial", "meta_mensal", "valor", "salario", "custo",
+    "valor_investido", "valor_atual", "ano", "negocio_id", "contato_id",
+    "recorrente", "quantidade", "preco_medio", "hashrate",
+}
+
+
+def validar_dados(schema, dados):
+    """Valida o payload com Pydantic, ignorando numericos enviados como vazio.
+
+    Formularios multipart mandam "" para campos numericos opcionais; o schema
+    espera float/int e rejeitaria. Aqui esses campos vazios sao descartados
+    antes da validacao (os defaults do schema entram no lugar).
+    """
+    limpo = {}
+    for chave, valor in dados.items():
+        if isinstance(valor, str) and valor.strip() == "" and chave in CAMPOS_NUMERICOS:
+            continue
+        limpo[chave] = valor
+    return validar(schema, limpo)
+
+
 def obter_config(user_id, chave, padrao=""):
     conn = get_connection()
     row = conn.execute(
@@ -1755,7 +1738,7 @@ def criar_rig():
     dados = request.get_json() or {}
     nome = (dados.get("nome") or "").strip()
     if not nome:
-        return jsonify({"erro": "Informe o nome da rig."}), 400
+        return jsonify({"erro": "Informe o nome."}), 400
     conn = get_connection()
     negocio_id = dados.get("negocio_id")
     if negocio_id:
@@ -1878,7 +1861,7 @@ def criar_canal():
     dados = request.get_json() or {}
     nome = (dados.get("nome") or "").strip()
     if not nome:
-        return jsonify({"erro": "Informe o nome do canal."}), 400
+        return jsonify({"erro": "Informe o nome."}), 400
     try:
         inscritos = int(dados.get("inscritos") or 0)
     except (TypeError, ValueError):
@@ -2550,6 +2533,25 @@ def ia_perguntar():
 
     conn.close()
     return jsonify({"resposta": resposta})
+
+# ---------- Error handlers globais ----------
+@app.errorhandler(404)
+def not_found(e):
+    return jsonify({"erro": "Recurso nao encontrado."}), 404
+
+@app.errorhandler(405)
+def method_not_allowed(e):
+    return jsonify({"erro": "Metodo nao permitido."}), 405
+
+@app.errorhandler(500)
+def internal_error(e):
+    app.logger.error("Erro interno: %s", str(e))
+    return jsonify({"erro": "Erro interno do servidor."}), 500
+
+@app.errorhandler(Exception)
+def handle_exception(e):
+    app.logger.error("Excecao nao tratada: %s", str(e), exc_info=True)
+    return jsonify({"erro": "Erro inesperado. Tente novamente."}), 500
 
 if __name__ == "__main__":
     init_db()

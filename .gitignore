@@ -13,4 +13,7 @@ venv/
 Thumbs.db
 *.log
 backup-orus-*.json
+.pytest_cache/
+node_modules/
+*.db-journal
 
